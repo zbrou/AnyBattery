@@ -13,7 +13,7 @@ confirmed. Those only appear in the panel once they have given a level.
 
 **Acer** — OMR404
 
-**AJAZZ** — AJ139 MAX, AJ139 V2 MC, AJ139P V3 MAX, AJ179, AJ179 V2, AJ179 V2 MAX, AJ199 4K, AK820 Max, AK820 Max Plus, AK820MAX, AK980 Pro, T520 Max
+**AJAZZ** — AJ139 MAX, AJ139 V2 MC, AJ139P V3 MAX, AJ159 NL, AJ159 NL P, AJ179, AJ179 NL, AJ179 NL P, AJ179 V2, AJ179 V2 MAX, AJ199 4K, AK820 Max, AK820 Max Plus, AK820MAX, AK980 Pro, T520 Max
 
 **AKG** — N9 Hybrid
 
