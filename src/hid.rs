@@ -112,6 +112,15 @@ pub trait Port {
     fn get_input(&mut self, id: u8) -> Option<Vec<u8>>;
     fn set_feature(&mut self, report: &[u8]) -> bool;
     fn get_feature(&mut self, id: u8) -> Option<Vec<u8>>;
+    /// One feature request and response on an overlapped handle, sharing a deadline.
+    fn query_feature(&mut self, request: &[u8], delay: Duration, budget: Duration) -> Option<Vec<u8>> {
+        let start = Instant::now();
+        if !self.set_feature(request) || start.elapsed() + delay >= budget {
+            return None;
+        }
+        self.pause(delay);
+        self.get_feature(*request.first()?)
+    }
     /// Ask for a standard battery level: the value as it comes, and whether it is charging.
     fn battery(&mut self, _field: &BatteryField) -> Option<(i32, bool)> {
         None
@@ -639,6 +648,39 @@ impl Port for HidPort {
 
     fn get_feature(&mut self, id: u8) -> Option<Vec<u8>> {
         self.get_short_feature(id, self.caps.feature)
+    }
+
+    fn query_feature(&mut self, request: &[u8], delay: Duration, budget: Duration) -> Option<Vec<u8>> {
+        // hidclass.h: HID_IN_CTL_CODE(100) and HID_OUT_CTL_CODE(100).
+        const SET: u32 = (11 << 16) | (100 << 2) | 1;
+        const GET: u32 = (11 << 16) | (100 << 2) | 2;
+        let start = Instant::now();
+        let size = self.caps.feature;
+        if request.is_empty() || request.len() > size as usize || budget <= delay {
+            return None;
+        }
+        let data = padded(request, size);
+        let mut op = self.overlapped();
+        // SAFETY: both buffers include the report ID and stay alive through finish,
+        // which also waits for cancellation before the OVERLAPPED goes out of scope.
+        let sent =
+            unsafe { DeviceIoControl(self.handle.0, SET, data.as_ptr().cast(), size.into(), null_mut(), 0, null_mut(), &mut op) };
+        self.finish(&mut op, sent, budget - delay)?;
+        if start.elapsed() + delay >= budget {
+            return None;
+        }
+        self.pause(delay);
+        let mut reply = vec![0; size as usize];
+        reply[0] = request[0];
+        let mut op = self.overlapped();
+        let left = budget.checked_sub(start.elapsed())?;
+        // SAFETY: the initialized output buffer supplies the ID to HIDCLASS and
+        // remains exclusively available for the transfer until finish returns.
+        let received = unsafe {
+            DeviceIoControl(self.handle.0, GET, null(), 0, reply.as_mut_ptr().cast(), size.into(), null_mut(), &mut op)
+        };
+        self.finish(&mut op, received, left)?;
+        Some(reply)
     }
 
     fn get_short_feature(&mut self, id: u8, length: u16) -> Option<Vec<u8>> {

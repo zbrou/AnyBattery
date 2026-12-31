@@ -183,7 +183,7 @@ confirmed. Those only appear in the panel once they have given a level.
 
 **ROCCAT** — Kone Pro Air, Kone XP Air, Syn Max Air
 
-**Royal Kludge** — R87 Pro V2
+**Royal Kludge** — M3, R87 Pro V2
 
 **SCYROX** — V6 / V8
 

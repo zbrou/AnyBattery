@@ -31,6 +31,7 @@ mod asus;
 mod atk;
 mod attackshark;
 mod aula;
+mod beiying;
 mod bytech;
 mod compx;
 mod corsair;
@@ -88,6 +89,7 @@ pub const DRIVERS: &[Driver] = &[
     hyperx::DRIVER,
     asus::DRIVER,
     aula::DRIVER,
+    beiying::DRIVER,
     bytech::DRIVER,
     hfd::DRIVER,
     lofree::DRIVER,
