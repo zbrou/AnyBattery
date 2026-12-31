@@ -1,4 +1,4 @@
-//! Logitech and ASTRO headsets that do not speak HID++. All of them know their percentage.
+//! Logitech and ASTRO headsets that do not speak HID++. The G930 reports a raw value.
 //!
 //! - The newer Logitech ones ("Centurion"). A message is `[feature, function << 4 | mark, data..]`
 //!   and the answer repeats the first two bytes. It travels in reports of 64 bytes, as
@@ -21,7 +21,7 @@
 
 use crate::drivers::{id, id_of};
 use crate::hid::{self, Access, Caps, HidDevice, Port};
-use crate::model::{Kind, Power, Reading};
+use crate::model::{Kind, Power, Reading, Trust};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -42,6 +42,7 @@ enum Language {
     /// Centurion inside long reports.
     Wrapped,
     G321,
+    G930,
     A30,
     A50,
     A50Gen3,
@@ -54,6 +55,7 @@ const PRO_X_2: &[u8] = &[0x51];
 const LATER: &[u8] = &[0x50, 0x23];
 
 const HEADSETS: &[Headset] = &[
+    Headset { vendor: 0x046d, product: 0x0a1f, name: "Logitech G930", language: G930 },
     Headset { vendor: 0x046d, product: 0x0af7, name: "Logitech PRO X 2 LIGHTSPEED", language: Receiver(PRO_X_2) },
     Headset { vendor: 0x046d, product: 0x0b45, name: "Logitech PRO X3 LIGHTSPEED", language: Receiver(LATER) },
     Headset { vendor: 0x046d, product: 0x0b18, name: "Logitech G522 LIGHTSPEED", language: Receiver(LATER) },
@@ -78,6 +80,7 @@ impl Language {
         match self {
             Receiver(_) | Cable(_) => Caps { page: 0xffa0, usage: 0x0001, input: 64, output: 64, feature: 0 },
             Wrapped => Caps { page: 0xff03, usage: 0x0001, input: 271, output: 271, feature: 0 },
+            G930 => Caps { page: 0xff00, usage: 1, input: 5, output: 0, feature: 64 },
             G321 => Caps { page: 0xff00, usage: 0x0212, input: 61, output: 61, feature: 67 },
             A30 => Caps { page: 0xff03, usage: 1, input: 64, output: 0, feature: 0 },
             A50 | A50Gen3 | A50Gen4 => Caps { page: 0xff32, usage: 0x0074, input: 64, output: 64, feature: 0 },
@@ -105,6 +108,14 @@ pub fn read(device: &HidDevice, headset: &Headset) -> Vec<Reading> {
         _ => (id(device), false),
     };
     let reading = Reading::new(id, headset.name, Kind::Headset).wired(wired);
+    if matches!(headset.language, G930) {
+        let reading = reading.unsure().trust(Trust::Voltage);
+        let raw = device.open(Access::Features, |c| G930.belongs(c.caps)).and_then(|mut p| g930(&mut *p));
+        return vec![match raw {
+            Some(percent) => reading.level(percent),
+            None => reading,
+        }];
+    }
     if matches!(headset.language, A30) {
         return vec![a30(device, reading)];
     }
@@ -121,6 +132,20 @@ pub fn read(device: &HidDevice, headset: &Headset) -> Vec<Reading> {
         Some((level, power)) => reading.level(level).power(power),
         None => reading,
     }]
+}
+
+/// USBPcap frames 201, 2390–2399 and 4432 in https://github.com/Sapd/HeadsetControl/issues/17
+/// The receiver leaves old values after the short busy header, including the previous address.
+/// Only accept a complete reply for BF A0. The scale is approximate, particularly on the charger.
+/// https://github.com/Sapd/HeadsetControl/blob/8607b29/lib/devices/logitech_g930.hpp#L29-L31
+fn g930(port: &mut dyn Port) -> Option<u8> {
+    let request = [0xff, 9, 0, 0xfd, 0xf4, 0x10, 5, 0xb1, 0xbf, 0xa0, 4];
+    hid::ask_by_feature(port, &request, Duration::from_millis(105), 3, |r| match r {
+        [0xff, 0x0d, 5 | 7, 0xfe, 0x10, 0xf4, 8, 0xb1, 0xbf, 0xa0, 4, _, _, raw @ 44..=91, _, ..] => {
+            Some(((u16::from(*raw - 44) * 100 + 23) / 47) as u8)
+        }
+        _ => None,
+    })
 }
 
 /// A30 broadcasts a change only once every 26–31 minutes on battery. Keep it until
@@ -445,6 +470,28 @@ mod tests {
             f2 01 05 1e fa 82 40 ce 00 00 00 20 00 00 00 00 00 02 01 04
                 > f2 00 00 0c 1e 82 40 00 00 f2 00 08 00 00 00 00 ff 00 02 05";
         assert_eq!(level(0x046d, 0x0ad8, off).0, None);
+    }
+
+    #[test]
+    fn g930_distinguishes_the_battery_from_busy_and_other_registers() {
+        use fake::Step::{Feature, SetFeature, Silence};
+        let check = |replies: &[fake::Step], expected| {
+            let mut steps = vec![SetFeature(fake::hex("ff 09 00 fd f4 10 05 b1 bf a0 04"))];
+            steps.extend_from_slice(replies);
+            let d = fake::device(0x046d, 0x0a1f, G930.place(), &steps);
+            let Some(h) = find(&d) else { panic!("missing G930") };
+            let r = read(&d, h).remove(0);
+            assert_eq!((r.level, r.trust, r.certain), (expected, Trust::Voltage, false));
+            assert!(d.fake.is_some_and(|s| s.left() == 0));
+        };
+        let busy = Feature(fake::hex("ff 05 03 00 00 00 00 b1 bf a0 04 f9 bf 49 47"));
+        let other = Feature(fake::hex("ff 0d 07 fe 10 f4 08 b1 0b a1 04 c3 1b 4c 46"));
+        let reply = Feature(fake::hex("ff 0d 07 fe 10 f4 08 b1 bf a0 04 f9 bf 49 47"));
+        check(&[busy.clone(), other.clone(), reply], Some(62));
+        check(&[Feature(fake::hex("ff 0d 05 fe 10 f4 08 b1 bf a0 04 ce 21 4a 47"))], Some(64));
+        check(&[busy, other, Feature(fake::hex("ff 0d 07 fe 10 f4 08 b1 bf a0 04 00 00 ff 47"))], None);
+        check(&[Silence, Silence, Silence], None);
+        assert!(find(&fake::device(0x046d, 0x0a1f, G321.place(), &[])).is_none());
     }
 
     #[test]
