@@ -87,6 +87,8 @@ confirmed. Those only appear in the panel once they have given a level.
 
 **GANSS** — GS3075T, GS3104T Pro, GS3108T Pro
 
+**Genesis** — Zircon 500 G2, Zircon 660, Zircon 660 Pro
+
 **Glorious** — GHS Wireless InfinitePlay, InfinitePlay Dock, Model D 2 PRO, Model D 2 PRO 4K/8KHz, Model D 2 Wireless, Model D PRO Wireless, Model D Wireless, Model D- Wireless, Model I 2 Wireless, Model O3 / D3 Wireless, Model O 2 Mini Wireless, Model O 2 PRO, Model O 2 PRO 4K/8KHz, Model O 2 Wireless, Model O PRO Wireless, Model O Wireless, Model O- Wireless, Series 2 PRO, Series One PRO Wireless
 
 **GravaStar** — Mercury M1 Pro, Mercury X Pro
