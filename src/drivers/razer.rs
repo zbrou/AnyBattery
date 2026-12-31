@@ -32,13 +32,19 @@ fn supports(device: &HidDevice) -> bool {
     // Through Bluetooth it is Windows who gives the level.
     device.vendor == RAZER
         && device.bus == Bus::Usb
-        && match headset(device.product) {
-            Some(headset) => device.has(|c| headset.speaks_on(c)),
-            None => (find(device.product).is_some() || HUBS.contains(&device.product)) && device.has(is_control),
+        && match device.product {
+            0x054e | 0x0550 | 0x0552 => device.has(|c| barracuda_channel(device.product, c)),
+            _ => match headset(device.product) {
+                Some(headset) => device.has(|c| headset.speaks_on(c)),
+                None => (find(device.product).is_some() || HUBS.contains(&device.product)) && device.has(is_control),
+            },
         }
 }
 
 fn read(device: &HidDevice) -> Vec<Reading> {
+    if matches!(device.product, 0x054e | 0x0550 | 0x0552) {
+        return vec![barracuda(device)];
+    }
     if let Some(headset) = headset(device.product) {
         return vec![listen(device, headset)];
     }
@@ -542,6 +548,66 @@ const HEADSETS: &[Headset] = &[
 
 fn headset(number: u16) -> Option<&'static Headset> {
     HEADSETS.iter().find(|h| number != 0 && (h.wireless == number || h.cable == number))
+}
+
+// Macronix: https://github.com/krisgfx9/Wireless-Device-Battery-Monitor/issues/277
+// YS-Tech: https://github.com/HeyOkay/HaloBattery/blob/ee15d11/docs/protocols.md#L3161-L3197
+fn barracuda_channel(product: u16, c: &Collection) -> bool {
+    let usage = u16::from(product != 0x0552);
+    matches!(c.caps, Caps { page: 0xff00, input: 64, output: 64, .. }) && c.caps.usage == usage
+}
+
+#[derive(Clone, Copy, Default)]
+struct Barracuda {
+    level: Option<(Instant, u8)>,
+    cable: Option<(Instant, bool)>,
+}
+
+impl Barracuda {
+    /// Accept complete unsolicited frames only. Replies to remote commands have a different operation.
+    /// https://github.com/leag/razer-barracuda/blob/ba3c537/docs/PROTOCOL.md#L130-L192
+    /// https://github.com/qu1ncky/BatteryTray/blob/87743c3/src/providers/barracuda.rs#L749-L777
+    fn receive(&mut self, product: u16, report: &[u8]) {
+        let (size, data) = match report {
+            [1, 0x80, size, data @ ..] if product == 0x0552 => (*size, data),
+            [2, size, data @ ..] if product != 0x0552 => (*size, data),
+            _ => return,
+        };
+        let Some(mut bytes) = data.get(..usize::from(size)) else { return };
+        while let [0x50, 0x49, kind, _, _, _, _, _, lo, hi, rest @ ..] = bytes {
+            let len = u16::from_le_bytes([*lo, *hi]);
+            let Some((payload, tail)) = rest.split_at_checked(usize::from(len)) else { break };
+            if *kind == 8 {
+                match payload {
+                    [0x20, 2, 1, 0 | 1] => *self = Self::default(),
+                    [0x21, 2, 1, level @ 0..=100] => self.level = Some((Instant::now(), *level)),
+                    [0x2a, 2, 1, plugged @ 0..=1] => self.cable = Some((Instant::now(), *plugged == 1)),
+                    _ => {}
+                }
+            }
+            bytes = tail;
+        }
+    }
+}
+
+/// A change of cable does not refresh the percentage. Neither event enables remote mode.
+fn barracuda(device: &HidDevice) -> Reading {
+    static EVENTS: Memory<Barracuda> = Memory::new();
+    const LIFE: Duration = Duration::from_secs(15 * 60);
+    let mut state = EVENTS.get(device).unwrap_or_default();
+    let reports = device.overheard(|c| barracuda_channel(device.product, c), ms(100), |_| true);
+    for report in reports {
+        state.receive(device.product, &report);
+    }
+    EVENTS.set(device, state);
+    let reading = Reading::new(super::id(device), "Razer Barracuda X (2022)", Kind::Headset).unsure();
+    match state.level {
+        Some((time, level)) if time.elapsed() < LIFE => {
+            let charging = state.cable.is_some_and(|(at, plugged)| plugged && at.elapsed() < LIFE);
+            reading.level(level).charging(charging)
+        }
+        _ => reading,
+    }
 }
 
 /// The last answer of each headset and when it was.
@@ -1152,6 +1218,44 @@ mod tests {
     }
 
     #[test]
+    fn barracuda_notifications_never_need_remote_mode() {
+        for pid in [0x0552, 0x0550, 0x054e] {
+            let caps = Caps { usage: u16::from(pid != 0x0552), feature: 0, ..STEPS };
+            let place = device(pid, caps, &[]).place;
+            let event = |data: &str| {
+                let mut report = if pid == 0x0552 { vec![1, 0x80] } else { vec![2] };
+                report.extend(fake::hex(data));
+                Input(report)
+            };
+            let check = |steps: &[Step]| {
+                let d = HidDevice { place, ..device(pid, caps, steps) };
+                assert!(supports(&d));
+                let r = read(&d).remove(0);
+                assert!(!r.certain);
+                assert_eq!(left(&d), 0);
+                (r.level, r.power)
+            };
+            let link = event("0e 50 49 08 f8 4c 70 69 00 04 00 20 02 01 01");
+            let both = event("1c 50 49 08 01 00 00 00 00 04 00 21 02 01 36 50 49 08 02 00 00 00 00 04 00 2a 02 01 01");
+            assert_eq!(check(&[link.clone(), both.clone()]), (Some(54), Power::Charging));
+            assert_eq!(check(&[Silence]), (Some(54), Power::Charging));
+            let unplug = event("0e 50 49 08 03 00 00 00 00 04 00 2a 02 01 00");
+            assert_eq!(check(&[unplug]), (Some(54), Power::OnBattery));
+            let lost = event("0e 50 49 08 f7 0d 32 69 00 04 00 20 02 01 00");
+            assert_eq!(check(&[lost]).0, None);
+            assert_eq!(check(&[both, link]).0, None);
+            for bad in [
+                "0d 50 49 08 00 00 00 00 00 04 00 21 02 01 3c",
+                "0e 50 49 08 00 00 00 00 00 04 00 21 01 01 3c",
+                "0e 50 49 08 00 00 00 00 00 04 00 21 02 01 ff",
+            ] {
+                assert_eq!(check(&[event(bad)]).0, None);
+            }
+            assert!(!supports(&device(pid, Caps { usage: caps.usage ^ 1, ..caps }, &[])));
+        }
+    }
+
+    #[test]
     fn products_without_battery_are_left_alone() {
         // Huntsman Mini, Ornata V2, Huntsman Elite, Basilisk V3, Basilisk V3 35K, DeathAdder V3, Viper 8KHz, an old
         // dock with lights and a few more.
@@ -1161,7 +1265,7 @@ mod tests {
             assert!(!supports(&device(number, MOUSE, &[])) && !supports(&device(number, MEDIA, &[])), "{number:04x}");
         }
         // Headsets that would need another mode in the receiver, or that use a serial port.
-        for number in [0x0555, 0x0a49, 0x053a, 0x053c, 0x0550, 0x0552, 0x054e, 0x052c] {
+        for number in [0x0555, 0x0a49, 0x053a, 0x053c, 0x052c] {
             assert!([FRAMES, SHORT, STEPS].iter().all(|caps| !supports(&device(number, *caps, &[]))), "{number:04x}");
         }
         assert!(!supports(&device(0, MOUSE, &[])));
