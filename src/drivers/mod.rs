@@ -41,6 +41,7 @@ mod evision;
 mod evision_mouse;
 pub mod gamepads;
 mod glorious;
+mod hfd;
 mod hyperx;
 mod incott;
 mod keychron;
@@ -86,6 +87,7 @@ pub const DRIVERS: &[Driver] = &[
     asus::DRIVER,
     aula::DRIVER,
     bytech::DRIVER,
+    hfd::DRIVER,
     lofree::DRIVER,
     semico::DRIVER,
     evision::DRIVER,
