@@ -1,4 +1,4 @@
-//! Glorious mice, of every generation with a battery.
+//! Glorious wireless mice and the GHS headset.
 //!
 //! - Model O, O-, D and D- Wireless and all the PRO ones, with the vendor number of Sinowealth
 //!   (258A), are asked like the mice of [`super::drivercore`].
@@ -18,11 +18,48 @@
 use super::Driver;
 use super::drivercore::{self, To};
 use super::mice::{self, Mouse, mouse};
-use crate::hid::{Access, Caps, Collection, HidDevice, Port};
+use crate::hid::{Access, Bus, Caps, Collection, HidDevice, Port};
 use crate::model::{Kind, Power, Reading};
-use std::time::Duration;
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
-pub const DRIVER: Driver = Driver { name: "glorious", supports: |d| mice::known(MICE, d).is_some() && d.has(channel(d)), read };
+pub const DRIVER: Driver = Driver { name: "glorious", supports, read };
+
+fn supports(device: &HidDevice) -> bool {
+    if device.is(0x3794, 0xd005) {
+        return device.bus == Bus::Usb && device.has(ghs_channel);
+    }
+    mice::known(MICE, device).is_some() && device.has(channel(device))
+}
+
+// https://github.com/krisgfx9/Wireless-Device-Battery-Monitor/issues/2697
+fn ghs_channel(c: &Collection) -> bool {
+    c.interface == Some(5) && c.caps == Caps { page: 0x0062, usage: 1, input: 64, output: 64, feature: 0 }
+}
+
+/// The headset sends its status roughly every 30 seconds. The spare level can persist even
+/// with an empty bay. Only the headset's own pack is reliable.
+/// https://github.com/EskimoDirka/halo/blob/9b8d120/docs/protocol.md#L23-L89
+fn ghs(device: &HidDevice) -> Reading {
+    static LAST: Mutex<Vec<(u32, Instant, u8)>> = Mutex::new(Vec::new());
+    let reading = Reading::new(super::id(device), "Glorious GHS Wireless InfinitePlay", Kind::Headset).unsure();
+    let reports = device.overheard(ghs_channel, Duration::from_millis(100), |_| true);
+    let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
+    last.retain(|(_, at, _)| at.elapsed() < Duration::from_secs(45));
+    for r in reports.iter().rev() {
+        let Some(data) = r.strip_prefix(&[0x15, 0x25, 1, 51]) else { continue };
+        let Some(&level) = data.get(..51).and_then(|block| block.get(5)) else { continue };
+        last.retain(|(place, _, _)| *place != device.place);
+        if level <= 100 {
+            last.push((device.place, Instant::now(), level));
+        }
+        break;
+    }
+    match last.iter().find(|(place, _, _)| *place == device.place) {
+        Some((_, _, level)) => reading.level(*level),
+        None => reading,
+    }
+}
 
 const SINOWEALTH: u16 = 0x258a;
 const PIXART: u16 = 0x093a;
@@ -36,7 +73,8 @@ const MICE: &[Mouse] = &[
     mouse(0x258a_2027, 0x258a_2015, "Glorious Model O PRO Wireless"),
     // https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/0b52cbf/src/drivers/glorious.rs#L28
     // The D PRO receiver uses the query in the same project's src/drivers/hitscan.rs.
-    mouse(0x258a_2029, 0,           "Glorious Model D PRO Wireless"),
+    // Cable and protocol: https://github.com/djshiye/wheelguard/blob/f926b64/wheelguard/hw/models.py#L270
+    mouse(0x258a_2029, 0x258a_2017, "Glorious Model D PRO Wireless"),
     mouse(0x258a_2031, 0x258a_2018, "Glorious Series One PRO Wireless"),
     mouse(0x258a_2039, 0x258a_201d, "Glorious Series 2 PRO"),
     mouse(0x258a_2033, 0x258a_2019, "Glorious Model O 2 PRO"),
@@ -59,6 +97,7 @@ const MODEL_I2_CABLE: u32 = 0x093a_821a;
 /// The collection where each generation gives its level.
 fn channel(device: &HidDevice) -> fn(&Collection) -> bool {
     match (device.vendor, mice::number(device)) {
+        (SINOWEALTH, 0x258a_2017) => |c| c.caps == Caps { page: 0xffff, usage: 0, input: 0, output: 0, feature: 65 },
         (SINOWEALTH, _) => |c| c.caps.page >= 0xff00 && c.caps.feature == 65,
         (PIXART, MODEL_I2_CABLE) => |c| c.caps == Caps { page: 0xff00, usage: 0x0001, input: 0, output: 0, feature: 64 },
         (PIXART, _) => |c| c.caps == Caps { page: 0xff00, usage: 0xff00, input: 8, output: 0, feature: 0 },
@@ -67,6 +106,9 @@ fn channel(device: &HidDevice) -> fn(&Collection) -> bool {
 }
 
 fn read(device: &HidDevice) -> Vec<Reading> {
+    if device.is(0x3794, 0xd005) {
+        return vec![ghs(device)];
+    }
     let Some(reading) = mice::known(MICE, device) else { return Vec::new() };
     let channel = channel(device);
     let number = mice::number(device);
@@ -77,7 +119,7 @@ fn read(device: &HidDevice) -> Vec<Reading> {
         let found = level.map(|pct| (pct, mice::power(reading.wired, pct)));
         return vec![with(reading, found)];
     }
-    let reading = if number == 0x258a_2029 { reading.unsure() } else { reading };
+    let reading = if matches!(number, 0x258a_2029 | 0x258a_2017) { reading.unsure() } else { reading };
     let Some(mut port) = device.open(Access::Features, channel) else { return vec![reading] };
     match device.vendor {
         SINOWEALTH => {
@@ -195,10 +237,44 @@ mod tests {
     }
 
     #[test]
+    fn ghs_listens_for_status_and_forgets_the_level_on_a_pack_swap() {
+        // CORE status payload: https://github.com/EskimoDirka/halo/blob/9b8d120/tests/halo_tests.cpp#L132-L137
+        let status = hex("15 25 01 33 11 01 00 01 01 32 5c 01 01 0a 00 01 03 01 00 02 01 0a 01 02 03 01 00 02
+             01 0a 01 03 03 01 00 02 01 0a 01 04 03 01 01 02 01 0a 01 05 03 01 00 02 01 00 00");
+        let headset = |place, steps: &[fake::Step]| {
+            let caps = Caps { page: 0x62, usage: 1, input: 64, output: 64, feature: 0 };
+            let mut d = fake::device(0x3794, 0xd005, caps, steps);
+            d.place = place;
+            d.collections[0].interface = Some(5);
+            assert!((DRIVER.supports)(&d));
+            let items = read(&d);
+            assert_eq!(items.len(), 1);
+            assert!(!items[0].certain);
+            items[0].level
+        };
+        let other = Input(hex("15 25 01 03 00 00 00 00 00 4b"));
+        assert_eq!(headset(10, &[Input(status), other]), Some(50));
+        assert_eq!(headset(11, &[Silence]), None);
+        assert_eq!(headset(10, &[Input(hex("15 17 01 03 51 20 01"))]), Some(50));
+        assert_eq!(headset(10, &[Input(hex("15 25 01 33 11 01 00 01 01 ff ff 01"))]), None);
+        assert_eq!(headset(10, &[Silence]), None);
+        assert!(!(DRIVER.supports)(&fake::device(0x3794, 0xd005, SETTINGS, &[])));
+    }
+
+    #[test]
     fn d_pro_receiver_only_uses_the_battery_page() {
         let steps = [SetFeature(hex("00 00 00 02 02 00 83")), Feature(hex("00 a1 00 02 02 00 83 00 39"))];
         let r = read_all(0x258a, 0x2029, &[CLASSIC], &steps).remove(0);
         assert_eq!((r.id.as_str(), r.level, r.certain, r.wired), ("258a:2029", Some(57), false, false));
+    }
+
+    #[test]
+    fn d_pro_cable_keeps_the_receiver_identity() {
+        let steps = [SetFeature(hex("00 00 00 02 02 00 83")), Feature(hex("00 a1 00 02 02 00 83 00 3c"))];
+        let r = read_all(0x258a, 0x2017, &[CLASSIC], &steps).remove(0);
+        assert_eq!((r.id.as_str(), r.level, r.power), ("258a:2029", Some(60), Power::Charging));
+        assert!(r.wired && !r.certain);
+        assert!(!(DRIVER.supports)(&fake::device(0x258a, 0x2017, SETTINGS, &[])));
     }
 
     #[test]
