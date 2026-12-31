@@ -151,6 +151,8 @@ confirmed. Those only appear in the panel once they have given a level.
 
 **MSI** — CLUTCH GM31 LIGHTWEIGHT WIRELESS, STRIKE PRO WIRELESS, VERSA 300 ELITE WIRELESS, VERSA PRO WIRELESS
 
+**Niceboy** — MW400
+
 **Ninjutso** — Sora, Sora 4K, Sora V2, Sora V2 8K, Sora V3, Ten
 
 **Nintendo** — 64 Controller, Joy-Con (L), Joy-Con (R), SNES Controller, Switch Pro Controller

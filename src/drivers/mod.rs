@@ -51,6 +51,7 @@ mod mchose;
 mod mchose_mouse;
 mod mice;
 mod misc;
+mod niceboy;
 mod ninjutso;
 mod nordic;
 mod polite;
@@ -113,6 +114,7 @@ pub const DRIVERS: &[Driver] = &[
     incott::DRIVER,
     ninjutso::DRIVER,
     telink::DRIVER,
+    niceboy::DRIVER,
     pulsar::DRIVER,
     xctech::DRIVER,
     endgame::DRIVER,
