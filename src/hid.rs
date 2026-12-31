@@ -155,6 +155,21 @@ pub fn ask<T>(port: &mut dyn Port, request: &[u8], timeout: Duration, mut accept
     wait_for(port, timeout, &mut accept)
 }
 
+/// Share a single deadline between sending the question and collecting its reply.
+pub fn ask_within<T>(
+    port: &mut dyn Port,
+    request: &[u8],
+    budget: Duration,
+    mut accept: impl FnMut(&[u8]) -> Option<T>,
+) -> Option<T> {
+    let start = Instant::now();
+    port.flush();
+    if !port.write_with_timeout(request, budget.checked_sub(start.elapsed())?) {
+        return None;
+    }
+    wait_for(port, budget.checked_sub(start.elapsed())?, &mut accept)
+}
+
 /// Is somebody at the computer whose hands are still? Waits a moment for them to stop.
 ///
 /// For keyboards that take a question badly: one that is asked while a key goes up can lose that

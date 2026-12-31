@@ -25,7 +25,7 @@
 use super::{Driver, id_of, name_or};
 use crate::hid::{self, Access, Bus, Caps, Collection, HidDevice, Port};
 use crate::model::{Kind, Power, Reading, Trust};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub const DRIVER: Driver = Driver { name: "asus", supports, read };
 
@@ -65,6 +65,13 @@ const MOUSE: Family = Family {
 const KEYBOARD: Family = Family { kind: Kind::Keyboard, channel: |c| c.caps == both_ways(0xff00, 65), ask: keyboard, ..MOUSE };
 const HEADSET: Family =
     Family { kind: Kind::Headset, channel: |c| c.caps == both_ways(0xff00, 64), report: 0xcc, ask: headset, ..MOUSE };
+
+const STRIX_GO: Family = Family {
+    channel: |c| (c.caps.page, c.caps.usage, c.caps.feature) == (0xff00, 1, 64),
+    access: Access::Features,
+    ask: strix_go,
+    ..HEADSET
+};
 
 const FAMILIES: &[Family] = &[
     Family {
@@ -156,7 +163,11 @@ const FAMILIES: &[Family] = &[
         ..KEYBOARD
     },
     Family { models: &[(0x1b84, 0x1b82, "ROG Pelta"), (0x1afa, 0, "ROG Delta II"), (0x1d41, 0, "ROG Delta II-KJP")], ..HEADSET },
-    Family { confirmed: false, models: &[(0x1e6b, 0, "ROG Delta II-PBZ")], ..HEADSET },
+    // Gear Link: https://github.com/battery-hub/battery-hub/blob/3dbfdd4/src/main/hid/drivers/table.js#L2654-L2726
+    // https://github.com/battery-hub/battery-hub/blob/3dbfdd4/src/main/hid/cable.js#L78-L79
+    Family { confirmed: false, models: &[(0x1e6b, 0, "ROG Delta II-PBZ"), (0x1e1b, 0x1e1d, "ROG Pelta v2")], ..HEADSET },
+    Family { confirmed: false, ask: delta_x, models: &[(0x1de5, 0, "ROG Delta II X")], ..HEADSET },
+    Family { confirmed: false, ask: cetra_open, models: &[(0x1d18, 0, "ROG Cetra True Wireless II OLED")], ..HEADSET },
     Family { ask: cetra_speednova, models: &[(0x1ad3, 0, "ROG Cetra True Wireless SpeedNova")], ..HEADSET },
     Family { ask: cetra_open, models: &[(0x1cac, 0, "ROG Cetra Open Wireless")], ..HEADSET },
     Family {
@@ -166,13 +177,9 @@ const FAMILIES: &[Family] = &[
         models: &[(0x1a31, 0, "ROG Delta S Wireless")],
         ..HEADSET
     },
-    Family {
-        channel: |c| (c.caps.page, c.caps.usage, c.caps.feature) == (0xff00, 1, 64),
-        access: Access::Features,
-        ask: strix_go,
-        models: &[(0x18d6, 0, "ROG Strix Go 2.4")],
-        ..HEADSET
-    },
+    Family { models: &[(0x18d6, 0x18d7, "ROG Strix Go 2.4")], ..STRIX_GO },
+    // https://github.com/ferloom/Wireless-Device-Battery-Monitor/pull/1030
+    Family { confirmed: false, models: &[(0x194f, 0, "ROG Strix Go 2.4 Electro Punk")], ..STRIX_GO },
     Family {
         channel: |c| c.caps == Caps { feature: 64, ..both_ways(0xff00, 64) },
         access: Access::Features,
@@ -229,7 +236,7 @@ fn read(device: &HidDevice) -> Vec<Reading> {
 
 fn blank(device: &HidDevice, family: &Family, model: &Model) -> Reading {
     let reading = Reading::new(id_of(ASUS, model.0), format!("ASUS {}", model.2), family.kind);
-    Reading { certain: family.confirmed, wired: device.product == model.1, ..reading }
+    Reading { certain: family.confirmed && device.product != 0x18d7, wired: device.product == model.1, ..reading }
 }
 
 /// The reading with what the device says, or as it was if it says nothing.
@@ -250,7 +257,10 @@ fn read_shared(device: &HidDevice) -> Vec<Reading> {
     }
     let mut readings: Vec<Reading> = Vec::new();
     for (number, report) in paired {
-        let listed = find(number);
+        // A second Azoth 96 HE pairing ID, not a standalone USB product.
+        // https://github.com/wushuai0802/myfinder-device-battery/issues/4033
+        let azoth = device.product == SPEEDNOVA && (number, report) == (0x1ec3, 2);
+        let listed = find(if azoth { 0x1c12 } else { number }).filter(|(family, _)| family.kind != Kind::Headset);
         let kind = listed.map_or(if report == 2 { Kind::Keyboard } else { Kind::Mouse }, |(family, _)| family.kind);
         if readings.iter().any(|r| r.kind == kind) {
             continue; // there is only one collection for each kind
@@ -261,7 +271,7 @@ fn read_shared(device: &HidDevice) -> Vec<Reading> {
             Some((family, model)) => (family, blank(device, family, model)),
             None => (usual, Reading::new(id_of(ASUS, number), unknown(device, kind), kind)),
         };
-        let certain = listed.is_some_and(|(family, _)| family.confirmed);
+        let certain = !azoth && listed.is_some_and(|(family, _)| family.confirmed);
         let port = device.open(Access::Talk, |c| is_shared_channel(c, page));
         readings.push(complete(port, family.ask, report, Reading { certain, ..reading }));
     }
@@ -311,11 +321,14 @@ fn question(port: &mut dyn Port, report: u8, what: u8) -> Option<[u8; 14]> {
     };
     // After a while without use they often refuse the first question and answer the next one. The second
     // one also gives more time to a slow answer to the first.
+    let start = Instant::now();
     for _ in 0..2 {
-        let mut answer = hid::ask(port, &[report, 0x12, what], Duration::from_millis(250), heard);
+        let remaining = || Duration::from_millis(460).saturating_sub(start.elapsed());
+        let timeout = remaining().min(Duration::from_millis(250));
+        let mut answer = hid::ask_within(port, &[report, 0x12, what], timeout, heard);
         if answer == Some(None) {
             // It may have refused what another program asked, so ours can still come.
-            answer = hid::wait_for(port, Duration::from_millis(150), &mut |r| heard(r).filter(Option::is_some));
+            answer = hid::wait_for(port, remaining().min(Duration::from_millis(150)), &mut |r| heard(r).filter(Option::is_some));
         }
         if let Some(Some(start)) = answer {
             return Some(start);
@@ -368,6 +381,11 @@ fn cetra_speednova(port: &mut dyn Port, report: u8, reading: Reading) -> Option<
 }
 
 /// Same as the others with other numbers: 07 is something else here.
+fn delta_x(port: &mut dyn Port, report: u8, reading: Reading) -> Option<Reading> {
+    let level = percent(question(port, report, 0x12)?[5])?;
+    Some(reading.level(level).charging(question(port, report, 0x11).is_some_and(|r| r[5] == 1)))
+}
+
 fn cetra_open(port: &mut dyn Port, report: u8, reading: Reading) -> Option<Reading> {
     let r = question(port, report, 0x12)?;
     earbuds(port, report, reading, [r[5], r[6]], 0x11)
@@ -739,6 +757,39 @@ mod tests {
         assert_eq!((unknown.level, unknown.power), (Some(40), Power::OnBattery));
         let none = direct(0x1cac, HEADSETS, &["> cc 12 12", "cc 12 12 00 00 00 ff 63"]);
         assert_eq!(none.level, None);
+    }
+
+    #[test]
+    fn gear_link_headsets_keep_their_own_keys_and_offsets() {
+        for pid in [0x1e1b, 0x1e1d] {
+            let r = direct(pid, HEADSETS, &["> cc 12 07", "cc 12 07 00 00 03 35", "> cc 12 08", "cc 12 08 00 00 01"]);
+            assert_eq!((r.id.as_str(), r.wired, r.certain), ("0b05:1e1b", pid == 0x1e1d, false));
+            assert_eq!((r.level, r.power), (Some(53), Power::Charging));
+        }
+        let frames = ["> cc 12 12", "cc 12 07 00 00 20 60", "cc 12 12 00 00 4c 30 25", "> cc 12 11", "cc 12 11 00 00 02"];
+        let delta = direct(0x1de5, HEADSETS, &frames);
+        let cetra = direct(0x1d18, HEADSETS, &frames);
+        assert_eq!((delta.level, delta.power, delta.certain), (Some(76), Power::OnBattery, false));
+        assert_eq!((cetra.level, cetra.power, cetra.certain), (Some(48), Power::Charging, false));
+        assert_eq!(direct(0x1de5, HEADSETS, &["> cc 12 12", "cc 12 12 00 00 fe 33"]).level, None);
+    }
+
+    #[test]
+    fn strix_go_variants_wait_for_a_valid_voltage() {
+        let steps = features(&["> ff 08 00 fd 04 12 f1 03 52 01", "ff 1b 05 fe 12 04 1f 14 01 0a 01 1e 0f"]);
+        for (pid, id) in [(0x194f, "0b05:194f"), (0x18d7, "0b05:18d6")] {
+            let r = one(&fake::device(ASUS, pid, Caps { feature: 64, ..HEADSETS }, &steps));
+            assert_eq!((r.id.as_str(), r.wired, r.certain), (id, pid == 0x18d7, false));
+            assert_eq!((r.level, r.power, r.trust), (Some(25), Power::Charging, Trust::Steps));
+        }
+    }
+
+    #[test]
+    fn azoth_alias_is_only_a_speednova_keyboard_slot() {
+        let lines = ["> 01 a0 00 00", "01 a0 00 01 00 c3 1e 02 04", "> 02 12 01", "02 12 01 00 00 00 51 02 01 00 14 51"];
+        let r = shared(SPEEDNOVA, "", &lines).remove(0);
+        assert_eq!((r.id.as_str(), r.certain, r.level), ("0b05:1c12", false, Some(81)));
+        assert!(!supports(&fake::device(ASUS, 0x1ec3, KEYBOARDS, &[])));
     }
 
     #[test]

@@ -160,6 +160,8 @@ const PADS: &[Pad] = &[
     pad(0x20bc, 0x5130, "BEITONG KP70", &BEITONG),
     // Others
     pad(0x0b05, 0x1c92, "ASUS ROG Raikiri II", &RAIKIRI),
+    // https://github.com/phifogg/squire-gear/issues/101#issuecomment-8038753775
+    pad(0x0b05, 0x1c91, "ASUS ROG Raikiri II", &RAIKIRI).cable_of(0x1c92),
     pad(0x4131, 0x3519, "LeadJoy Controller", &LEADJOY),
     pad(0x413d, 0x2104, "BIGBIG WON Controller", &BIGBIG_WON),
     pad(0xe2b7, 0x122c, "MOJHON Controller", &MOJHON),
@@ -185,7 +187,8 @@ fn find(device: &HidDevice) -> Option<&'static Pad> {
 
 impl Pad {
     fn uses(&self, collection: &Collection) -> bool {
-        (self.way.channel)(&collection.caps) && !collection.is_xinput()
+        let cable = (self.vendor, self.product) == (0x0b05, 0x1c91);
+        (!cable || collection.interface == Some(4)) && (self.way.channel)(&collection.caps) && !collection.is_xinput()
     }
 }
 
@@ -642,10 +645,11 @@ fn beitong_decipher(byte: u8) -> u8 {
 const RAIKIRI: Way = Way {
     channel: |c| is(c, 0xff03, 0x01, 64, 64),
     read: |port, _| {
-        question(port, &[0xb0, 0x12, 0x04], &|r| match *r {
-            [0xb0, 0x12, 0x04, _, _, level, _, _, _, _, plugged, ..] => Some(charging(percent(level)?, plugged != 0)),
+        let reply = |r: &[u8]| match *r {
+            [0xb0, 0x12, 0x04, 0, 0, level, _, _, _, _, plugged @ 0..=1, ..] => Some(charging(percent(level)?, plugged == 1)),
             _ => None,
-        })
+        };
+        (0..2).find_map(|_| crate::hid::ask_within(port, &[0xb0, 0x12, 0x04], Duration::from_millis(450), reply))
     },
     ..ASK
 };
@@ -1106,6 +1110,26 @@ mod tests {
         assert_eq!(answer(0x20bc, 0x5128, vendor, &[request.clone(), low]), (Some(8), Power::OnBattery));
         let steps = [request.clone(), Input(vec![0x02, 0xad]), Silence, request, Silence];
         assert_eq!(answer(0x20bc, 0x5128, vendor, &steps).0, None);
+    }
+
+    #[test]
+    fn raikiri_2_cable_uses_only_the_vendor_interface() {
+        let steps = [
+            Write(fake::hex("b0 12 04")),
+            Input(fake::hex("b0 12 03 00 00 05")),
+            Input(fake::hex("b0 12 04 00 00 61 02 14 45 10 01")),
+        ];
+        let channels = [0xff13, 0xffc3, 0xff03].map(|page| caps(page, 1, 64, 64));
+        let mut d = fake::device_with(0x0b05, 0x1c91, &channels, &steps);
+        assert!(find(&d).is_none());
+        for c in &mut d.collections {
+            c.interface = Some(4);
+        }
+        let Some(pad) = find(&d) else { panic!("missing cable") };
+        assert_eq!(d.collections.iter().filter(|c| pad.uses(c)).count(), 1);
+        let r = read(&d).remove(0);
+        assert_eq!((r.id.as_str(), r.level, r.power, r.wired), ("0b05:1c92", Some(97), Power::Charging, true));
+        assert!(xbox(&[slot(0x0b05, 0x1c91, 3, 2)], &[]).is_empty());
     }
 
     #[test]
