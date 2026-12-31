@@ -231,7 +231,7 @@ fn make_report(window: HWND) {
             }
         }
     };
-    _ = std::thread::Builder::new().stack_size(256 * 1024).spawn(task);
+    _ = std::thread::Builder::new().stack_size(crate::scan::STACK).spawn(task);
 }
 
 /// The description is ready.

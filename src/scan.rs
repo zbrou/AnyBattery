@@ -5,6 +5,10 @@ use crate::hid;
 use crate::model::{Power, Reading};
 use crate::system;
 
+/// Stack of the threads that talk to the devices. It is only set aside: Windows gives the memory as it
+/// is used, about 40 KB. Without optimizing, some devices need more than 128 KB.
+pub const STACK: usize = 1024 * 1024;
+
 /// Read everything there is, except the product numbers in `skip`. Takes as long as the slowest device.
 pub fn run(skip: &[String]) -> Vec<Reading> {
     #[cfg(debug_assertions)]
@@ -26,7 +30,7 @@ pub fn run(skip: &[String]) -> Vec<Reading> {
                 readings.iter_mut().for_each(|r| r.via.clone_from(&via));
                 readings
             };
-            let job = std::thread::Builder::new().stack_size(128 * 1024).spawn_scoped(scope, read);
+            let job = std::thread::Builder::new().stack_size(STACK).spawn_scoped(scope, read);
             jobs.extend(job.ok());
         }
         readings.extend(system::read());

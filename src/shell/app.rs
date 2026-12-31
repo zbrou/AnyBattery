@@ -190,7 +190,7 @@ impl App {
         self.redraw();
         let window = self.window as usize;
         let skip = self.not_asked();
-        let started = std::thread::Builder::new().stack_size(256 * 1024).spawn(move || {
+        let started = std::thread::Builder::new().stack_size(scan::STACK).spawn(move || {
             let result = Box::into_raw(Box::new(scan::run(&skip)));
             // SAFETY: the window procedure takes the box back; if the message cannot be sent we do.
             unsafe {
