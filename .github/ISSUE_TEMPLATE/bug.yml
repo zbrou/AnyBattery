@@ -1,0 +1,17 @@
+name: Something is wrong · Algo falla
+description: Wrong level, a crash, something that looks odd
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens and what did you expect? · ¿Qué pasa y qué esperabas?
+      description: A screenshot helps. · Una captura ayuda.
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Report · Informe
+      description: Settings → Devices → Create report · Ajustes → Dispositivos → Crear informe
+      render: text

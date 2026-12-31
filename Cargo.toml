@@ -1,0 +1,60 @@
+[package]
+name = "anybattery"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Battery level of your wireless mouse, keyboard, headset and controllers, next to the clock"
+license-file = "LICENSE"
+publish = false
+
+[lib]
+name = "anybattery"
+path = "src/lib.rs"
+
+[[bin]]
+name = "AnyBattery"
+path = "src/main.rs"
+
+# The only dependency: Microsoft's own declarations of the Windows API. It adds no code.
+[dependencies.windows-sys]
+version = "0.101"
+features = [
+  "Win32_Devices_DeviceAndDriverInstallation",
+  "Win32_Devices_DeviceQuery",
+  "Win32_Devices_HumanInterfaceDevice",
+  "Win32_Devices_Properties",
+  "Win32_Foundation",
+  "Win32_Globalization",
+  "Win32_Graphics_Dwm",
+  "Win32_Graphics_Gdi",
+  "Win32_Security",
+  "Win32_Storage_FileSystem",
+  "Win32_System_Com",
+  "Win32_System_Console",
+  "Win32_System_DataExchange",
+  "Win32_System_IO",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Memory",
+  "Win32_System_Power",
+  "Win32_System_Registry",
+  "Win32_System_SystemInformation",
+  "Win32_System_Threading",
+  "Win32_System_WindowsProgramming",
+  "Win32_UI_Accessibility",
+  "Win32_UI_Controls",
+  "Win32_UI_HiDpi",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging",
+]
+
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# The tests draw thousands of panels: worth optimising.
+[profile.test]
+opt-level = 2

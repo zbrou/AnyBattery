@@ -1,0 +1,214 @@
+//! Mice of brands that make their own electronics, with one short question each.
+//!
+//! - Cooler Master MM712 and MM731: `46 81 00`, and the answer `47 81` has the mouse in byte 3, the
+//!   percentage in byte 11 and whether it charges in byte 12.
+//! - ZOWIE EC-CW: `A5 03` gives the voltage, the percentage and an EC. Without a mouse the voltage is
+//!   zero. Other questions that start with A5 make the receiver forget its mouse, so there are none.
+//! - Finalmouse UltralightX: report 4 asks for one value and report 5 answers. It knows if the mouse
+//!   is there (36), if it charges (37), its percentage (38, not every version) and its voltage (5).
+//!   The voltage goes up while it charges, so then it says nothing about the level.
+//!
+//! Sources: [BatteryHub](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor)
+//! (`coolermaster.cpp`, `zowie.cpp`, `finalmouse.cpp`),
+//! [BatteryTray](https://github.com/qu1ncky/BatteryTray) (`mice_brands.rs`),
+//! [coolermaster-usb-protocol](https://github.com/syntactic-spice/coolermaster-usb-protocol),
+//! [zowie-battery](https://github.com/yleshchuk/zowie-battery) and
+//! [HaloBattery](https://github.com/HeyOkay/HaloBattery) (`docs/protocols.md`, Finalmouse).
+
+use super::Driver;
+use super::mice::{self, Mouse, mouse};
+use crate::hid::{self, Access, Collection, HidDevice, Port};
+use crate::model::{Power, Reading, Trust};
+use std::time::Duration;
+
+pub const DRIVER: Driver = Driver { name: "enthusiast", supports: |d| mice::known(MICE, d).is_some() && d.has(control(d)), read };
+
+const COOLER_MASTER: u16 = 0x2516;
+const ZOWIE: u16 = 0x04a5;
+
+const MICE: &[Mouse] = &[
+    // One receiver for both mice, that says which one it has.
+    mouse(0x2516_01b7, 0x2516_0169, "Cooler Master MM712 / MM731"),
+    mouse(0x2516_01b7, 0x2516_0167, "Cooler Master MM712 / MM731"),
+    mouse(0x04a5_8006, 0x04a5_8005, "ZOWIE EC-CW"),
+    mouse(0x361d_0100, 0, "Finalmouse UltralightX"),
+];
+
+fn control(device: &HidDevice) -> fn(&Collection) -> bool {
+    match device.vendor {
+        // 32 bytes in the receiver and 64 on the cable.
+        COOLER_MASTER => {
+            |c| (c.caps.page, c.caps.usage) == (0xff0a, 0x0001) && c.caps.output >= 33 && c.interface.is_none_or(|i| i == 3)
+        }
+        // The newer receiver has another page.
+        ZOWIE => |c| (c.caps.page >= 0xff00 || c.caps.page == 0x00ff) && (c.caps.input, c.caps.output) == (65, 65),
+        _ => |c| (c.caps.page, c.caps.usage) == (0xff00, 0x0001) && c.caps.input >= 16 && c.caps.output >= 16,
+    }
+}
+
+fn read(device: &HidDevice) -> Vec<Reading> {
+    let Some(reading) = mice::known(MICE, device) else { return Vec::new() };
+    let wired = reading.wired;
+    match device.vendor {
+        COOLER_MASTER => {
+            let found = device.open(Access::Talk, control(device)).and_then(|mut port| cooler_master(&mut *port));
+            let model = match (device.product, found) {
+                (0x0169, _) | (_, Some((0x50, ..))) => Some("Cooler Master MM712"),
+                (0x0167, _) | (_, Some((0x70, ..))) => Some("Cooler Master MM731"),
+                _ => None,
+            };
+            let said = model.map(|name| Reading { name: name.into(), ..reading.clone() });
+            let reading = mice::remembered(reading, said);
+            match found {
+                Some((_, level, charging)) => vec![reading.level(level).power(mice::power(charging, level))],
+                None => vec![reading],
+            }
+        }
+        ZOWIE => mice::ask(device, reading, Access::Talk, control(device), |port| {
+            let level = zowie(port)?;
+            Some((level, mice::power(wired, level)))
+        }),
+        _ => {
+            let Some(mut port) = device.open(Access::Talk, control(device)) else { return vec![reading] };
+            vec![finalmouse(&mut *port, reading.clone()).unwrap_or(reading)]
+        }
+    }
+}
+
+/// Which mouse it is, its level and whether it charges.
+fn cooler_master(port: &mut dyn Port) -> Option<(u8, u8, bool)> {
+    hid::ask(port, &[0, 0x46, 0x81, 0x00], Duration::from_millis(600), |r| match r {
+        [_, 0x47, 0x81, model, _, _, _, _, _, _, _, level @ 1..=100, charging, ..] => Some((*model, *level, *charging != 0)),
+        _ => None,
+    })
+}
+
+fn zowie(port: &mut dyn Port) -> Option<u8> {
+    hid::ask(port, &[0, 0xa5, 0x03], Duration::from_millis(900), |r| match r {
+        [_, low, high, level @ 0..=100, 0xec, ..] => match u16::from_le_bytes([*low, *high]) {
+            0 => Some(None), // nobody there
+            3_000..=4_500 => Some(Some(*level)),
+            _ => None,
+        },
+        _ => None,
+    })?
+    .filter(|level| *level > 0)
+}
+
+/// Nothing when the mouse is not there.
+fn finalmouse(port: &mut dyn Port, reading: Reading) -> Option<Reading> {
+    let mut value = |which: u8, least: u8| {
+        hid::ask(port, &[0x04, 0x02, 0x80 | which, 0x00], Duration::from_millis(300), |r| match r {
+            [0x05, _, w, length @ 1..=60, first, second, ..] if w & 0x7f == which && *length >= least => Some([*first, *second]),
+            _ => None,
+        })
+    };
+    if value(36, 1)?[0] == 0 {
+        return None;
+    }
+    let charging = value(37, 1).is_some_and(|answer| answer[0] == 1);
+    if let Some([level @ 1..=100, _]) = value(38, 3) {
+        return Some(reading.level(level).power(mice::power(charging, level)));
+    }
+    if charging {
+        return Some(reading.power(Power::Charging));
+    }
+    let level = percent(u16::from_le_bytes(value(5, 2)?))?;
+    Some(reading.level(level).trust(Trust::Voltage))
+}
+
+/// The curve of the program of Finalmouse, in seven points.
+fn percent(millivolts: u16) -> Option<u8> {
+    const CURVE: [(u32, u32); 7] = [(3_000, 0), (3_620, 5), (3_660, 10), (3_740, 25), (3_880, 50), (4_170, 75), (4_380, 100)];
+    let v = (2_500..5_000).contains(&millivolts).then_some((millivolts as u32).clamp(3_000, 4_380))?;
+    let [(v0, p0), (v1, p1)] = *CURVE.windows(2).find(|pair| v <= pair[1].0)? else { return None };
+    Some((p0 + (p1 - p0) * (v - v0) / (v1 - v0)) as u8)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::mice::hex;
+    use super::*;
+    use crate::hid::{Caps, fake, fake::Step::*};
+
+    const MASTER: Caps = Caps { page: 0xff0a, usage: 0x0001, input: 33, output: 33, feature: 0 };
+    const BENQ: Caps = Caps { page: 0xff00, usage: 0x0001, input: 65, output: 65, feature: 0 };
+    const FINAL: Caps = Caps { page: 0xff00, usage: 0x0001, input: 64, output: 64, feature: 0 };
+
+    fn read_one(vendor: u16, product: u16, caps: Caps, steps: &[fake::Step]) -> Reading {
+        let device = fake::device(vendor, product, caps, steps);
+        assert!((DRIVER.supports)(&device));
+        let reading = read(&device).remove(0);
+        assert_eq!(device.fake.unwrap().left(), 0);
+        reading
+    }
+
+    /// Captured from an MM731 by its receiver and from an MM712 on its cable.
+    #[test]
+    fn cooler_master_mice() {
+        let ask = Write(hex("00 46 81 00"));
+        let steps =
+            [ask.clone(), Input(hex("00 45 81 02 01")), Input(hex("00 47 81 70 02 00 00 0f 98 1e 00 27 00 01 00 02 ff 00 ff"))];
+        let reading = read_one(0x2516, 0x01b7, MASTER, &steps);
+        assert_eq!((reading.level, reading.power), (Some(39), Power::OnBattery));
+        assert_eq!(reading.name, "Cooler Master MM731");
+        let asleep = read_one(0x2516, 0x01b7, MASTER, &[ask.clone(), Silence]);
+        assert_eq!((asleep.level, asleep.name.as_str()), (None, "Cooler Master MM731"));
+        let steps = [ask, Input(hex("00 47 81 50 03 00 00 f2 9b 1e 00 2a 01 00 00 02 ff"))];
+        let reading = read_one(0x2516, 0x0169, Caps { input: 65, output: 65, ..MASTER }, &steps);
+        assert_eq!((reading.level, reading.power, reading.id.as_str()), (Some(42), Power::Charging, "2516:01b7"));
+        assert_eq!(reading.name, "Cooler Master MM712");
+    }
+
+    #[test]
+    fn zowie_mice() {
+        let ask = Write(hex("00 a5 03"));
+        let steps = [ask.clone(), Input(hex("00 a5 03 00 ec")), Input(hex("00 d0 0f 55 ec"))];
+        assert_eq!(read_one(0x04a5, 0x8006, BENQ, &steps).level, Some(85));
+        assert_eq!(read_one(0x04a5, 0x8006, BENQ, &[ask.clone(), Input(hex("00 00 00 00 ec"))]).level, None);
+        let cable = read_one(0x04a5, 0x8005, BENQ, &[ask, Input(hex("00 d0 0f 55 ec"))]);
+        assert_eq!((cable.power, cable.wired), (Power::Charging, true));
+    }
+
+    #[test]
+    fn finalmouse_mice() {
+        let ask = |which: &str| Write(hex(&format!("04 02 {which} 00")));
+        let steps = [
+            ask("a4"),
+            Input(hex("05 03 24 01 01")),
+            ask("a5"),
+            Input(hex("05 03 24 01 01")), // still the one before
+            Input(hex("05 03 25 01 00")),
+            ask("a6"),
+            Silence,
+            ask("85"),
+            Input(hex("05 04 05 02 28 0f")),
+        ];
+        let reading = read_one(0x361d, 0x0100, FINAL, &steps);
+        assert_eq!((reading.level, reading.trust), (Some(50), Trust::Voltage));
+        let steps = [
+            ask("a4"),
+            Input(hex("05 03 24 01 01")),
+            ask("a5"),
+            Input(hex("05 03 25 01 01")),
+            ask("a6"),
+            Input(hex("05 05 26 03 3c 28 0f")),
+        ];
+        let reading = read_one(0x361d, 0x0100, FINAL, &steps);
+        assert_eq!((reading.level, reading.power, reading.trust), (Some(60), Power::Charging, Trust::Exact));
+        // It charges and does not know its percentage.
+        let steps = [ask("a4"), Input(hex("05 03 24 01 01")), ask("a5"), Input(hex("05 03 25 01 01")), ask("a6"), Silence];
+        let reading = read_one(0x361d, 0x0100, FINAL, &steps);
+        assert_eq!((reading.level, reading.power), (None, Power::Charging));
+        assert_eq!(read_one(0x361d, 0x0100, FINAL, &[ask("a4"), Input(hex("05 03 24 01 00"))]).level, None);
+        assert_eq!([2_000, 2_900, 3_880, 4_170, 4_400, 5_000].map(percent), [None, Some(0), Some(50), Some(75), Some(100), None]);
+    }
+
+    #[test]
+    fn only_these_mice_are_asked() {
+        mice::check(MICE);
+        let supports = |vendor, product, caps| (DRIVER.supports)(&fake::device(vendor, product, caps, &[]));
+        assert!(!supports(0x2516, 0x0101, MASTER) && !supports(0x04a5, 0x800a, BENQ) && !supports(0x361d, 0x0102, FINAL));
+        assert!(!supports(0x2516, 0x01b7, BENQ) && !supports(0x04a5, 0x8006, MASTER));
+    }
+}

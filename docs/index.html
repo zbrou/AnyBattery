@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AnyBattery: see the battery of your wireless mouse, keyboard and headset in Windows</title>
+<meta name="description" content="Free Windows app that shows the battery level of wireless mice, keyboards, headsets and controllers next to the clock, without G HUB, Synapse, iCUE or any other program from the brand.">
+<link rel="canonical" href="https://zbrou.github.io/AnyBattery/">
+<link rel="alternate" hreflang="en" href="https://zbrou.github.io/AnyBattery/">
+<link rel="alternate" hreflang="es" href="https://zbrou.github.io/AnyBattery/es/">
+<link rel="icon" href="images/logo.png">
+<meta property="og:title" content="AnyBattery: see the battery of your wireless mouse, keyboard and headset in Windows">
+<meta property="og:description" content="Free Windows app that shows the battery level of wireless mice, keyboards, headsets and controllers next to the clock, without G HUB, Synapse, iCUE or any other program from the brand.">
+<meta property="og:image" content="https://zbrou.github.io/AnyBattery/images/social-en.png">
+<meta property="og:url" content="https://zbrou.github.io/AnyBattery/">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+[
+ {
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "AnyBattery",
+  "operatingSystem": "Windows 10, Windows 11",
+  "applicationCategory": "UtilitiesApplication",
+  "description": "Free Windows app that shows the battery level of wireless mice, keyboards, headsets and controllers next to the clock, without G HUB, Synapse, iCUE or any other program from the brand.",
+  "url": "https://zbrou.github.io/AnyBattery/",
+  "downloadUrl": "https://github.com/zbrou/AnyBattery/releases/latest",
+  "image": "https://zbrou.github.io/AnyBattery/images/social-en.png",
+  "license": "https://github.com/zbrou/AnyBattery/blob/main/LICENSE",
+  "isAccessibleForFree": true,
+  "offers": {
+   "@type": "Offer",
+   "price": "0",
+   "priceCurrency": "EUR"
+  },
+  "codeRepository": "https://github.com/zbrou/AnyBattery"
+ },
+ {
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+   {
+    "@type": "Question",
+    "name": "How do I see my mouse battery in Windows without G HUB or Synapse?",
+    "acceptedAnswer": {
+     "@type": "Answer",
+     "text": "Install AnyBattery and turn the mouse on. Its level appears in the panel and in the icon next to the clock. The program of the brand does not have to be installed."
+    }
+   },
+   {
+    "@type": "Question",
+    "name": "My device does not appear. What can I do?",
+    "acceptedAnswer": {
+     "@type": "Answer",
+     "text": "Open Settings, then Devices, and press Create report. Paste it in a new issue on GitHub. It says how the device talks to the computer and has no serial numbers."
+    }
+   },
+   {
+    "@type": "Question",
+    "name": "Why do some levels have the sign ≈?",
+    "acceptedAnswer": {
+     "@type": "Answer",
+     "text": "Those devices do not know their percentage. They give the voltage of the battery or a few steps such as low, medium and high, and the number is worked out from that."
+    }
+   },
+   {
+    "@type": "Question",
+    "name": "Windows says that it protected my PC. Is it safe?",
+    "acceptedAnswer": {
+     "@type": "Answer",
+     "text": "That message appears with programs that few people have downloaded and that have no paid certificate. The code is public, and GitHub signs a proof that each file was built from it. Press More info, then Run anyway."
+    }
+   },
+   {
+    "@type": "Question",
+    "name": "Is it really free?",
+    "acceptedAnswer": {
+     "@type": "Answer",
+     "text": "Yes, for everybody and for ever. You can also change it and share it, as long as you say where it comes from. What nobody can do is sell it."
+    }
+   }
+  ]
+ }
+]
+</script>
+<style>
+:root{--back:#f4f5f8;--card:#fff;--text:#17181c;--soft:#565b68;--line:#dfe2ea;--tint:#7a35d6;--on:#fff}
+@media(prefers-color-scheme:dark){:root{--back:#15161b;--card:#1f2027;--text:#f3f3f7;--soft:#a8adbb;--line:#30323d;--tint:#c792ff;--on:#17101f}}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--back);color:var(--text);font:17px/1.6 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+main,header,footer{max-width:1040px;margin:auto;padding:0 20px}
+header{display:flex;align-items:center;gap:12px;padding-top:20px;font-weight:600}header img{width:36px;height:36px}header a{margin-left:auto;font-weight:400}
+a{color:var(--tint)}a:focus-visible{outline:3px solid var(--tint);outline-offset:3px;border-radius:4px}
+h1{font:600 clamp(32px,5.4vw,54px)/1.12 "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;letter-spacing:-.02em;margin:56px 0 18px;max-width:17em;text-wrap:balance}
+.lead{font-size:20px;color:var(--soft);max-width:36em;margin:0 0 28px}
+.go{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.go a{padding:12px 22px;border-radius:10px;text-decoration:none;font-weight:600;border:1px solid var(--line);color:var(--text)}
+.go a.main{background:var(--tint);border-color:var(--tint);color:var(--on)}
+.small{color:var(--soft);font-size:15px;margin:14px 0 40px}
+main img{display:block;width:100%;height:auto;border-radius:14px}
+h2{font:600 28px/1.25 "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;margin:72px 0 14px}
+.brands{list-style:none;display:flex;flex-wrap:wrap;gap:8px;padding:0;margin:0 0 16px}.brands li{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:5px 13px}
+.why{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:28px;margin:72px 0 40px}.why h3{margin:0 0 6px;font-size:19px}.why p{margin:0;color:var(--soft)}
+.pair{display:grid;gap:20px}
+details{border-top:1px solid var(--line);padding:14px 0}details:last-of-type{border-bottom:1px solid var(--line)}summary{cursor:pointer;font-weight:600}details p{margin:10px 0 4px;color:var(--soft);max-width:44em}
+footer{padding:48px 20px 60px;color:var(--soft);font-size:15px;display:flex;flex-wrap:wrap;gap:8px 24px}
+</style>
+</head>
+<body>
+<header><img src="images/logo.png" alt="">AnyBattery <a href="es/" hreflang="es">Español</a></header>
+<main>
+<h1>The battery of every wireless device, next to the clock</h1>
+<p class="lead">Your mouse, keyboard, headset and controller in one small panel. You can close G HUB, Synapse, iCUE and the rest.</p>
+<div class="go"><a class="main" href="https://github.com/zbrou/AnyBattery/releases/latest/download/AnyBattery-x64.msi">Download for Windows</a><a href="https://github.com/zbrou/AnyBattery">See it on GitHub</a></div>
+<p class="small">Free, and anyone can read its code. Windows 10 and 11. One file of less than a megabyte. <a href="https://github.com/zbrou/AnyBattery/releases/latest">For ARM computers, or without installer</a></p>
+<img src="images/panel-en.png" width="2368" height="872" alt="The AnyBattery panel in three of its styles: bars, rings and batteries">
+
+<section class="why">
+<div><h3>Light enough to forget</h3><p>About 2 MB of memory while it waits. It reads the batteries every five minutes and never while you are away, so it does not keep the screen on or the keyboard awake.</p></div>
+<div><h3>It only asks</h3><p>It never changes lighting, profiles or DPI. It does not connect to the internet, and it collects nothing.</p></div>
+<div><h3>Yours to dress up</h3><p>It starts with the look and the colour of your Windows. Then you have six styles, nine themes and four icons. Hide what you do not want to see, rename the rest, and choose when it warns you.</p></div>
+</section>
+
+<div class="pair">
+<img src="images/styles-en.png" width="2368" height="784" loading="lazy" alt="Three more styles: compact, fill and numbers">
+<img src="images/settings-en.png" width="2368" height="1500" loading="lazy" alt="Settings: start with Windows and alerts, devices with an eye to hide each one, and look">
+</div>
+
+<h2>Works with</h2>
+<ul class="brands">
+<li>Logitech</li>
+<li>Razer</li>
+<li>SteelSeries</li>
+<li>Corsair</li>
+<li>HyperX</li>
+<li>ASUS ROG</li>
+<li>Glorious</li>
+<li>Redragon</li>
+<li>Attack Shark</li>
+<li>Pulsar</li>
+<li>LAMZU</li>
+<li>AULA</li>
+<li>AJAZZ</li>
+<li>MCHOSE</li>
+<li>CHERRY</li>
+<li>JBL Quantum</li>
+<li>Turtle Beach</li>
+<li>Sony</li>
+<li>Xbox</li>
+<li>8BitDo</li>
+<li>GameSir</li>
+</ul>
+<p>It asks each device the way its own program does. Bluetooth devices of any brand work too, if Windows shows their battery. <a href="https://github.com/zbrou/AnyBattery/blob/main/DEVICES.md">Full list of models</a></p>
+
+<h2>Questions</h2>
+<details><summary>How do I see my mouse battery in Windows without G HUB or Synapse?</summary><p>Install AnyBattery and turn the mouse on. Its level appears in the panel and in the icon next to the clock. The program of the brand does not have to be installed.</p></details>
+<details><summary>My device does not appear. What can I do?</summary><p>Open Settings, then Devices, and press Create report. Paste it in a new issue on GitHub. It says how the device talks to the computer and has no serial numbers.</p></details>
+<details><summary>Why do some levels have the sign ≈?</summary><p>Those devices do not know their percentage. They give the voltage of the battery or a few steps such as low, medium and high, and the number is worked out from that.</p></details>
+<details><summary>Windows says that it protected my PC. Is it safe?</summary><p>That message appears with programs that few people have downloaded and that have no paid certificate. The code is public, and GitHub signs a proof that each file was built from it. Press More info, then Run anyway.</p></details>
+<details><summary>Is it really free?</summary><p>Yes, for everybody and for ever. You can also change it and share it, as long as you say where it comes from. What nobody can do is sell it.</p></details>
+</main>
+<footer><span>Not affiliated with any of the brands. Their names belong to their owners.</span><a href="https://github.com/zbrou/AnyBattery/issues">Report a problem</a><a href="https://github.com/zbrou/AnyBattery/blob/main/LICENSE">Licence</a></footer>
+</body>
+</html>

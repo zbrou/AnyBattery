@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AnyBattery: mira la batería de tu ratón, teclado y auriculares inalámbricos en Windows</title>
+<meta name="description" content="App gratis para Windows que muestra la batería de ratones, teclados, auriculares y mandos inalámbricos junto al reloj, sin abrir G HUB, Synapse, iCUE ni ningún programa de la marca.">
+<link rel="canonical" href="https://zbrou.github.io/AnyBattery/es/">
+<link rel="alternate" hreflang="en" href="https://zbrou.github.io/AnyBattery/">
+<link rel="alternate" hreflang="es" href="https://zbrou.github.io/AnyBattery/es/">
+<link rel="icon" href="../images/logo.png">
+<meta property="og:title" content="AnyBattery: mira la batería de tu ratón, teclado y auriculares inalámbricos en Windows">
+<meta property="og:description" content="App gratis para Windows que muestra la batería de ratones, teclados, auriculares y mandos inalámbricos junto al reloj, sin abrir G HUB, Synapse, iCUE ni ningún programa de la marca.">
+<meta property="og:image" content="https://zbrou.github.io/AnyBattery/images/social-es.png">
+<meta property="og:url" content="https://zbrou.github.io/AnyBattery/es/">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+[
+ {
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "AnyBattery",
+  "operatingSystem": "Windows 10, Windows 11",
+  "applicationCategory": "UtilitiesApplication",
+  "description": "App gratis para Windows que muestra la batería de ratones, teclados, auriculares y mandos inalámbricos junto al reloj, sin abrir G HUB, Synapse, iCUE ni ningún programa de la marca.",
+  "url": "https://zbrou.github.io/AnyBattery/es/",
+  "downloadUrl": "https://github.com/zbrou/AnyBattery/releases/latest",
+  "image": "https://zbrou.github.io/AnyBattery/images/social-es.png",
+  "license": "https://github.com/zbrou/AnyBattery/blob/main/LICENSE",
+  "isAccessibleForFree": true,
+  "offers": {
+   "@type": "Offer",
+   "price": "0",
+   "priceCurrency": "EUR"
+  },
+  "codeRepository": "https://github.com/zbrou/AnyBattery"
+ },
+ {
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+   {
+    "@type": "Question",
+    "name": "¿Cómo veo la batería del ratón en Windows sin G HUB ni Synapse?",
+    "acceptedAnswer": {
+     "@type": "Answer",
+     "text": "Instala AnyBattery y enciende el ratón. Su nivel aparece en el panel y en el icono junto al reloj. No hace falta tener instalado el programa de la marca."
+    }
+   },
+   {
+    "@type": "Question",
+    "name": "Mi aparato no aparece. ¿Qué hago?",
+    "acceptedAnswer": {
+     "@type": "Answer",
+     "text": "Abre Ajustes, entra en Dispositivos y pulsa Crear informe. Pégalo en una incidencia nueva en GitHub. Dice cómo habla el aparato con el ordenador y no lleva números de serie."
+    }
+   },
+   {
+    "@type": "Question",
+    "name": "¿Por qué algunos niveles llevan el signo ≈?",
+    "acceptedAnswer": {
+     "@type": "Answer",
+     "text": "Esos aparatos no saben su porcentaje. Dan el voltaje de la batería o unos pocos pasos, como bajo, medio y alto, y el número se calcula a partir de ahí."
+    }
+   },
+   {
+    "@type": "Question",
+    "name": "Windows dice que ha protegido mi PC. ¿Es segura?",
+    "acceptedAnswer": {
+     "@type": "Answer",
+     "text": "Ese mensaje sale con programas que ha descargado poca gente y que no tienen un certificado de pago. El código es público, y GitHub firma una prueba de que cada archivo sale de él. Pulsa Más información y luego Ejecutar de todas formas."
+    }
+   },
+   {
+    "@type": "Question",
+    "name": "¿De verdad es gratis?",
+    "acceptedAnswer": {
+     "@type": "Answer",
+     "text": "Sí, para todo el mundo y para siempre. También puedes modificarla y compartirla, siempre que digas de dónde viene. Lo que no puede hacer nadie es venderla."
+    }
+   }
+  ]
+ }
+]
+</script>
+<style>
+:root{--back:#f4f5f8;--card:#fff;--text:#17181c;--soft:#565b68;--line:#dfe2ea;--tint:#7a35d6;--on:#fff}
+@media(prefers-color-scheme:dark){:root{--back:#15161b;--card:#1f2027;--text:#f3f3f7;--soft:#a8adbb;--line:#30323d;--tint:#c792ff;--on:#17101f}}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--back);color:var(--text);font:17px/1.6 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+main,header,footer{max-width:1040px;margin:auto;padding:0 20px}
+header{display:flex;align-items:center;gap:12px;padding-top:20px;font-weight:600}header img{width:36px;height:36px}header a{margin-left:auto;font-weight:400}
+a{color:var(--tint)}a:focus-visible{outline:3px solid var(--tint);outline-offset:3px;border-radius:4px}
+h1{font:600 clamp(32px,5.4vw,54px)/1.12 "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;letter-spacing:-.02em;margin:56px 0 18px;max-width:17em;text-wrap:balance}
+.lead{font-size:20px;color:var(--soft);max-width:36em;margin:0 0 28px}
+.go{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.go a{padding:12px 22px;border-radius:10px;text-decoration:none;font-weight:600;border:1px solid var(--line);color:var(--text)}
+.go a.main{background:var(--tint);border-color:var(--tint);color:var(--on)}
+.small{color:var(--soft);font-size:15px;margin:14px 0 40px}
+main img{display:block;width:100%;height:auto;border-radius:14px}
+h2{font:600 28px/1.25 "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;margin:72px 0 14px}
+.brands{list-style:none;display:flex;flex-wrap:wrap;gap:8px;padding:0;margin:0 0 16px}.brands li{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:5px 13px}
+.why{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:28px;margin:72px 0 40px}.why h3{margin:0 0 6px;font-size:19px}.why p{margin:0;color:var(--soft)}
+.pair{display:grid;gap:20px}
+details{border-top:1px solid var(--line);padding:14px 0}details:last-of-type{border-bottom:1px solid var(--line)}summary{cursor:pointer;font-weight:600}details p{margin:10px 0 4px;color:var(--soft);max-width:44em}
+footer{padding:48px 20px 60px;color:var(--soft);font-size:15px;display:flex;flex-wrap:wrap;gap:8px 24px}
+</style>
+</head>
+<body>
+<header><img src="../images/logo.png" alt="">AnyBattery <a href="../" hreflang="en">English</a></header>
+<main>
+<h1>La batería de todo lo inalámbrico, junto al reloj</h1>
+<p class="lead">Tu ratón, tu teclado, tus auriculares y tu mando en un panel pequeño. Ya puedes cerrar G HUB, Synapse, iCUE y compañía.</p>
+<div class="go"><a class="main" href="https://github.com/zbrou/AnyBattery/releases/latest/download/AnyBattery-x64.msi">Descargar para Windows</a><a href="https://github.com/zbrou/AnyBattery">Verla en GitHub</a></div>
+<p class="small">Gratis y con el código a la vista. Windows 10 y 11. Un solo archivo de menos de un mega. <a href="https://github.com/zbrou/AnyBattery/releases/latest">Para ordenadores ARM o sin instalador</a></p>
+<img src="../images/panel-es.png" width="2368" height="872" alt="El panel de AnyBattery en tres de sus estilos: barras, anillos y pilas">
+
+<section class="why">
+<div><h3>Tan ligera que se te olvida</h3><p>Unos 2 MB de memoria mientras espera. Lee las baterías cada cinco minutos y nunca cuando no estás, así que no deja la pantalla encendida ni el teclado despierto.</p></div>
+<div><h3>Solo pregunta</h3><p>Nunca cambia luces, perfiles ni DPI. No se conecta a internet y no recoge nada.</p></div>
+<div><h3>Ponla a tu gusto</h3><p>Empieza con el aspecto y el color de tu Windows. Después tienes seis estilos, nueve temas y cuatro iconos. Oculta lo que no quieras ver, ponle nombre al resto y elige cuándo te avisa.</p></div>
+</section>
+
+<div class="pair">
+<img src="../images/styles-es.png" width="2368" height="784" loading="lazy" alt="Otros tres estilos: compacta, relleno y números">
+<img src="../images/settings-es.png" width="2368" height="1500" loading="lazy" alt="Ajustes: iniciar con Windows y avisos, dispositivos con un ojo para ocultar cada uno, y aspecto">
+</div>
+
+<h2>Funciona con</h2>
+<ul class="brands">
+<li>Logitech</li>
+<li>Razer</li>
+<li>SteelSeries</li>
+<li>Corsair</li>
+<li>HyperX</li>
+<li>ASUS ROG</li>
+<li>Glorious</li>
+<li>Redragon</li>
+<li>Attack Shark</li>
+<li>Pulsar</li>
+<li>LAMZU</li>
+<li>AULA</li>
+<li>AJAZZ</li>
+<li>MCHOSE</li>
+<li>CHERRY</li>
+<li>JBL Quantum</li>
+<li>Turtle Beach</li>
+<li>Sony</li>
+<li>Xbox</li>
+<li>8BitDo</li>
+<li>GameSir</li>
+</ul>
+<p>Le pregunta a cada aparato igual que lo hace su propio programa. Los aparatos Bluetooth de cualquier marca también valen, si Windows enseña su batería. <a href="https://github.com/zbrou/AnyBattery/blob/main/DEVICES.md">Lista completa de modelos</a></p>
+
+<h2>Preguntas</h2>
+<details><summary>¿Cómo veo la batería del ratón en Windows sin G HUB ni Synapse?</summary><p>Instala AnyBattery y enciende el ratón. Su nivel aparece en el panel y en el icono junto al reloj. No hace falta tener instalado el programa de la marca.</p></details>
+<details><summary>Mi aparato no aparece. ¿Qué hago?</summary><p>Abre Ajustes, entra en Dispositivos y pulsa Crear informe. Pégalo en una incidencia nueva en GitHub. Dice cómo habla el aparato con el ordenador y no lleva números de serie.</p></details>
+<details><summary>¿Por qué algunos niveles llevan el signo ≈?</summary><p>Esos aparatos no saben su porcentaje. Dan el voltaje de la batería o unos pocos pasos, como bajo, medio y alto, y el número se calcula a partir de ahí.</p></details>
+<details><summary>Windows dice que ha protegido mi PC. ¿Es segura?</summary><p>Ese mensaje sale con programas que ha descargado poca gente y que no tienen un certificado de pago. El código es público, y GitHub firma una prueba de que cada archivo sale de él. Pulsa Más información y luego Ejecutar de todas formas.</p></details>
+<details><summary>¿De verdad es gratis?</summary><p>Sí, para todo el mundo y para siempre. También puedes modificarla y compartirla, siempre que digas de dónde viene. Lo que no puede hacer nadie es venderla.</p></details>
+</main>
+<footer><span>Sin relación con ninguna de las marcas. Sus nombres son de sus dueños.</span><a href="https://github.com/zbrou/AnyBattery/issues">Avisar de un fallo</a><a href="https://github.com/zbrou/AnyBattery/blob/main/LICENSE">Licencia</a></footer>
+</body>
+</html>

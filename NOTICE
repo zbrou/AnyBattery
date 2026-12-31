@@ -1,0 +1,10 @@
+AnyBattery
+Copyright 2026 zbrou
+https://github.com/zbrou/AnyBattery
+
+Free to use, change and share, but not to sell: it is under the Apache License 2.0
+with the "Commons Clause" License Condition v1.0. The whole text is in
+https://github.com/zbrou/AnyBattery/blob/main/LICENSE
+
+It contains parts of the Rust standard library and of windows-sys, by Microsoft.
+Both are used under the Apache License 2.0.
