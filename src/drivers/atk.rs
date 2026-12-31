@@ -22,8 +22,18 @@ use crate::hid::{self, Access, Caps, Collection, HidDevice, Port};
 use crate::model::{Kind, Reading};
 use std::time::Duration;
 
-pub const DRIVER: Driver =
-    Driver { name: "atk", supports: |d| d.vendor == VENDOR && (d.has(near_link) || d.has(holtek)) && mice::is_mouse(d), read };
+pub const DRIVER: Driver = Driver {
+    name: "atk",
+    supports: |d| {
+        d.vendor == VENDOR
+            && mice::is_mouse(d)
+            && match d.product {
+                0x108b | 0x108c => d.has(x1_control(d.product)),
+                _ => d.has(near_link) || d.has(holtek),
+            }
+    },
+    read,
+};
 
 const VENDOR: u16 = 0x373b;
 /// What ATK HUB knows as receivers. The rest are mice on their cable.
@@ -43,7 +53,36 @@ fn holtek(c: &Collection) -> bool {
     c.caps == Caps { page: 0xff10, usage: 0x0001, input: 65, output: 65, feature: 9 }
 }
 
+// https://github.com/HeyOkay/HaloBattery/pull/279 (captures on both transports)
+// https://github.com/krisgfx9/Wireless-Device-Battery-Monitor/issues/3090
+const X1: &[mice::Mouse] = &[mice::mouse(0x373b_108c, 0x373b_108b, "ATK X1 Ultimate")];
+
+fn x1_control(product: u16) -> impl Fn(&Collection) -> bool {
+    let page = if product == 0x108c { 0xffb3 } else { 0xffb2 };
+    move |c| c.interface == Some(1) && c.caps == Caps { page, usage: 1, input: 64, output: 64, feature: 0 }
+}
+
+fn read_x1(device: &HidDevice, reading: Reading) -> Reading {
+    let Some(mut port) = device.open(Access::Talk, x1_control(device.product)) else { return reading };
+    // A single power request per handle, starting at sequence number one.
+    let report = if reading.wired { 4 } else { 5 };
+    let request = [report, 1, 0, 0x1a];
+    let status = hid::ask_within(&mut *port, &request, Duration::from_millis(650), |r| match r {
+        [_, _, _, _, _, _, _, _, level @ 0..=100, charging @ 0..=1, ..] if r.starts_with(&request) => {
+            Some((*level, *charging == 1))
+        }
+        _ => None,
+    });
+    match status {
+        Some((level, charging)) => reading.level(level).power(mice::power(charging, level)),
+        None => reading,
+    }
+}
+
 fn read(device: &HidDevice) -> Vec<Reading> {
+    if let Some(reading) = mice::known(X1, device) {
+        return vec![read_x1(device, reading)];
+    }
     let label = device.label.trim();
     let lower = label.to_lowercase();
     let wired = !RECEIVERS.contains(&device.product) && !["dongle", "receiver"].iter().any(|word| lower.contains(word));
@@ -111,6 +150,42 @@ mod tests {
         let reading = read(&device).remove(0);
         assert_eq!(device.fake.unwrap().left(), 0);
         reading
+    }
+
+    #[test]
+    fn x1_nearlink_only_uses_the_matching_power_report() {
+        for (product, page, steps, expected) in [
+            (
+                0x108c,
+                0xffb3,
+                vec![
+                    Write(hex("05 01 00 1a")),
+                    Input(hex("05 01 00 00 00 00 00 00 00 00")),
+                    Input(hex("05 02 00 1a 00 00 00 00 50 00")),
+                    Input(hex("05 01 00 1a 00 00 00 00 65 00")),
+                    Input(hex("05 01 00 1a 00 00 00 00 5b 00")),
+                ],
+                (Some(91), Power::OnBattery, false),
+            ),
+            (
+                0x108b,
+                0xffb2,
+                vec![
+                    Write(hex("04 01 00 1a")),
+                    Input(hex("05 01 00 1a 00 00 00 00 40 00")),
+                    Input(hex("04 01 00 1a 00 00 00 00 61 01")),
+                ],
+                (Some(97), Power::Charging, true),
+            ),
+        ] {
+            let mut d = fake::device_with(VENDOR, product, &[POINTER, Caps { page, ..NEAR_LINK }], &steps);
+            d.collections[1].interface = Some(1);
+            assert!((DRIVER.supports)(&d));
+            let r = read(&d).remove(0);
+            assert_eq!((r.level, r.power, r.wired), expected);
+            d.collections[1].caps.page ^= 1;
+            assert!(!(DRIVER.supports)(&d));
+        }
     }
 
     /// A VXE R1 NK by its receiver and on its cable, as it was captured.
