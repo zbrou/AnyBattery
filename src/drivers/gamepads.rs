@@ -54,7 +54,7 @@ struct Pad {
     vendor: u16,
     product: u16,
     /// The same controller connected in another way has another number. This one is its identity.
-    identity: u16,
+    identity: (u16, u16),
     /// It is the controller on its cable.
     cable: bool,
     /// Shown as "off" when it does not answer. The others wait until they have given a level.
@@ -66,17 +66,17 @@ struct Pad {
 }
 
 const fn pad(vendor: u16, product: u16, name: &'static str, way: &'static Way) -> Pad {
-    Pad { vendor, product, identity: product, cable: false, certain: true, kind: Kind::Gamepad, name, way }
+    Pad { vendor, product, identity: (vendor, product), cable: false, certain: true, kind: Kind::Gamepad, name, way }
 }
 
 impl Pad {
     /// Another number of a controller that is already in the table.
     const fn same_as(self, identity: u16) -> Pad {
-        Pad { identity, ..self }
+        Pad { identity: (self.vendor, identity), ..self }
     }
 
     const fn cable_of(self, identity: u16) -> Pad {
-        Pad { identity, cable: true, ..self }
+        Pad { cable: true, ..self.same_as(identity) }
     }
 
     const fn unsure(self) -> Pad {
@@ -163,6 +163,8 @@ const PADS: &[Pad] = &[
     // https://github.com/phifogg/squire-gear/issues/101#issuecomment-8038753775
     pad(0x0b05, 0x1c91, "ASUS ROG Raikiri II", &RAIKIRI).cable_of(0x1c92),
     pad(0x4131, 0x3519, "LeadJoy Controller", &LEADJOY),
+    pad(0x413d, 0x2131, "ATK Battle Axe", &AXE).unsure(),
+    Pad { identity: (0x413d, 0x2131), cable: true, ..pad(0x373b, 0x10fc, "ATK Battle Axe", &AXE).unsure() },
     pad(0x413d, 0x2104, "BIGBIG WON Controller", &BIGBIG_WON),
     pad(0xe2b7, 0x122c, "MOJHON Controller", &MOJHON),
 ];
@@ -179,6 +181,8 @@ fn find(device: &HidDevice) -> Option<&'static Pad> {
         (0x2dc8, 0x202e) => device.has(|c| (c.caps.page, c.caps.usage) == (0x01, 0x06)),
         // And a dock of the G7 Pro 8K the one of this controller (BatteryHub #1053).
         (0x3537, 0x0575) => device.label.to_lowercase().contains("cyclone"),
+        // Other brands use the same receiver (myfinder-device-battery #2421).
+        (0x413d, 0x2131) => device.label.split(|c: char| !c.is_ascii_alphanumeric()).any(|s| s.eq_ignore_ascii_case("ATK")),
         // ViGEm, which DS4Windows uses, makes a "Virtual DualShock 4 Controller".
         _ => !device.label.starts_with("Virtual"),
     };
@@ -187,8 +191,12 @@ fn find(device: &HidDevice) -> Option<&'static Pad> {
 
 impl Pad {
     fn uses(&self, collection: &Collection) -> bool {
-        let cable = (self.vendor, self.product) == (0x0b05, 0x1c91);
-        (!cable || collection.interface == Some(4)) && (self.way.channel)(&collection.caps) && !collection.is_xinput()
+        let interface = match (self.vendor, self.product) {
+            (0x0b05, 0x1c91) => collection.interface == Some(4),
+            (0x413d, 0x2131) => collection.interface == Some(1),
+            _ => true,
+        };
+        interface && (self.way.channel)(&collection.caps) && !collection.is_xinput()
     }
 }
 
@@ -204,7 +212,7 @@ fn read(device: &HidDevice) -> Vec<Reading> {
     }
     let name = if pad.name.is_empty() { name_or(device, "GameSir") } else { pad.name.to_string() };
     let cable = pad.cable || pad.way.bluetooth && device.bus == Bus::Usb;
-    let mut reading = Reading::new(id_of(pad.vendor, pad.identity), name, pad.kind).wired(cable);
+    let mut reading = Reading::new(id_of(pad.identity.0, pad.identity.1), name, pad.kind).wired(cable);
     reading.certain = pad.certain;
     if let Some((level, power)) = state {
         reading = reading.power(power).trust(if power == Power::Full { Trust::Exact } else { pad.way.trust });
@@ -680,6 +688,26 @@ const LEADJOY: Way = Way {
     ..ASK
 };
 
+// https://github.com/wushuai0802/myfinder-device-battery/pull/1881
+// One HUB battery request, with the sequence echoed in the response.
+const AXE: Way = Way {
+    channel: |c| is(c, 0xff10, 1, 64, 64) && c.feature == 0,
+    trust: Trust::Steps,
+    read: |port, _| {
+        let request = [0x80, 0xf9, 0x41, 0, 0x0b, 0x66, 0xbe, 0x40, 0x70, 0x9c, 0x35, 0x98, 0x73, 0x2e, 0xd8, 0x59];
+        crate::hid::ask_within(port, &request, Duration::from_millis(800), |r| {
+            if r.len() != 64 || !r.starts_with(&[0x81, 0xf9, 0x41, 0, 0x0f]) {
+                return None;
+            }
+            // Each column in the HUB table represents one of four levels.
+            let code = r[13] >> 4;
+            let index = [2, 6, 0, 12, 5, 7, 1, 13].iter().position(|&n| n == code)?;
+            Some(charging([0, 33, 67, 100][index % 4], index < 4))
+        })
+    },
+    ..ASK
+};
+
 const BIGBIG_WON: Way = Way {
     channel: |c| is(c, 0xff7a, 0x01, 65, 65),
     read: |port, _| {
@@ -741,7 +769,11 @@ pub fn xbox(slots: &[Slot], known: &[Reading]) -> Vec<Reading> {
         let bluetooth = microsoft && XBOX_BLUETOOTH.contains(&slot.product);
         let elsewhere = microsoft && XBOX_LOW_ENERGY.contains(&slot.product)
             || bluetooth && bluetooth_known
-            || PADS.iter().any(|p| (p.vendor, p.product) == (slot.vendor, slot.product));
+            || PADS.iter().any(|p| {
+                (p.vendor, p.product) == (slot.vendor, slot.product)
+                    && ((p.vendor, p.product) != (0x413d, 0x2131)
+                        || known.iter().any(|r| r.id == "413d:2131" && r.level.is_some()))
+            });
         // Other brands leave the lowest step there when they do not know it (HaloBattery #143,
         // battery-hub #581).
         let made_up = slot.level == 0 && (!microsoft || bluetooth);
@@ -1156,6 +1188,30 @@ mod tests {
     }
 
     #[test]
+    fn battle_axe_checks_the_shared_receiver_and_the_power_code() {
+        let channel = caps(0xff10, 1, 64, 64);
+        let query = Write(hex("80f941000b66be40709c3598732ed859"));
+        let answer = report(64, &[(0, &hex("81f941000fc503af98379a30d41718a25ff71039"))]);
+        let mut wrong = answer.clone();
+        wrong[2] = 0x42;
+        let mut invalid = answer.clone();
+        invalid[13] = 0xf0;
+        let steps = [query.clone(), Input(wrong), Input(invalid), Input(answer.clone())];
+        let mut d = fake::device(0x413d, 0x2131, channel, &steps);
+        d.collections[0].interface = Some(1);
+        assert!(!(DRIVER.supports)(&d));
+        d.label = "ATK AXE".into();
+        assert!((DRIVER.supports)(&d));
+        let radio = read(&d).remove(0);
+        assert_eq!((radio.level, radio.power, radio.trust, radio.certain), (Some(67), Power::OnBattery, Trust::Steps, false));
+        let mut charging = answer;
+        charging[13] = 0x60;
+        let cable = fake::device(0x373b, 0x10fc, channel, &[query, Input(charging)]);
+        let wired = read(&cable).remove(0);
+        assert_eq!((wired.id, wired.wired, wired.level, wired.power), (radio.id, true, Some(33), Power::Charging));
+    }
+
+    #[test]
     fn bigbig_won() {
         let request = Write(vec![0x00, 0xa5, 0x04, 0x04, 0xad]);
         // Real answer of a ZJ-BLACK_F at 79 % (BatteryHub), and one of a Gale 2 (battray).
@@ -1297,7 +1353,7 @@ mod tests {
         for (i, pad) in PADS.iter().enumerate() {
             let product = (pad.vendor, pad.product);
             assert!(PADS[..i].iter().all(|p| (p.vendor, p.product) != product), "{product:04x?} twice");
-            let original = PADS.iter().find(|p| (p.vendor, p.product) == (pad.vendor, pad.identity)).unwrap();
+            let original = PADS.iter().find(|p| (p.vendor, p.product) == pad.identity).unwrap();
             assert_eq!((original.name, original.kind, original.cable), (pad.name, pad.kind, false), "{product:04x?}");
             // What only listens cannot be given a way to write by mistake.
             assert!(!pad.way.bluetooth || pad.way.access == Access::Listen);
