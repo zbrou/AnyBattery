@@ -209,7 +209,7 @@ confirmed. Those only appear in the panel once they have given a level.
 
 **Valve** — Steam Controller
 
-**VGN** — Dragonfly 3 Master, Dragonfly 3 MasterGT, Dragonfly 3 MINI SE+, Dragonfly 3 MINI Turbo, Dragonfly 3 MINI Turbo+, Dragonfly 3 Pro, Dragonfly 3 RT+, Dragonfly 3 SE, Dragonfly 3 Turbo, Dragonfly 3 Turbo+, Dragonfly F1, Dragonfly F1 SE, Dragonfly F1 V2 Extreme, Dragonfly F1 V2 SE+, Dragonfly F1 V5 Air Turbo, Dragonfly F1 V5 Air Turbo+, Dragonfly F1 V5 Turbo, Dragonfly F1 V5 Turbo+, Dragonfly F2 Master, Dragonfly F2 MasterGT, Dragonfly F2 Turbo, Dragonfly F2 Turbo+, Dragonfly F2 Ultra+, Dragonfly King, Dragonfly Y2 V2 MasterGT, Falcon 3 Extreme, Falcon 3 Extreme+, N75 Pro, N75 V2, Neon75 Air, Neon75 Extreme, Neon75 Turbo, UFO Pro, UFO Ultra, V87 V2, V98 Pro V3, V108, Y2 Master, Y2 Pro Max, Y2 Ultra
+**VGN** — Dragonfly 3 Master, Dragonfly 3 MasterGT, Dragonfly 3 MINI SE+, Dragonfly 3 MINI Turbo, Dragonfly 3 MINI Turbo+, Dragonfly 3 Pro, Dragonfly 3 RT+, Dragonfly 3 SE, Dragonfly 3 Turbo, Dragonfly 3 Turbo+, Dragonfly F1, Dragonfly F1 SE, Dragonfly F1 V2 Extreme, Dragonfly F1 V2 SE+, Dragonfly F1 V5 Air Turbo, Dragonfly F1 V5 Air Turbo+, Dragonfly F1 V5 Turbo, Dragonfly F1 V5 Turbo+, Dragonfly F2 Master, Dragonfly F2 MasterGT, Dragonfly F2 Turbo, Dragonfly F2 Turbo+, Dragonfly F2 Ultra+, Dragonfly King, Dragonfly Y2 V2 MasterGT, Falcon 3 Extreme, Falcon 3 Extreme+, N75 Pro, N75 V2, Neon75 Air, Neon75 Extreme, Neon75 Turbo, UFO Pro, UFO Ultra, V87 V2, V87Pro V2, V98 Pro V3, V98Pro V4 1K, V98Pro V4 8K, V98Pro V4 TIMI, V108, V108Pro, Y2 Master, Y2 Pro Max, Y2 Ultra
 
 **VXE** — MAD R, R1 Pro / Pro Max, R1 SE+
 

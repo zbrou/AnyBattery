@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 pub const DRIVER: Driver = Driver { name: "bytech", supports, read };
 
+const VGN: u16 = 0x391d;
 const HERO: u16 = 0x106c;
 const XS: &str = "AULA HERO 68 XS";
 
@@ -34,29 +35,40 @@ fn keyboard(device: &HidDevice) -> Option<Reading> {
         (0x373b, 0x1244) => (device.product, "ATK A98 Ultra", true),
         (0x373b, 0x124b) => (device.product, "ATK V75X Ultra", false),
         (0x373b, 0x1255) => (device.product, "ATK RS8 Neo", false),
+        // https://github.com/krisgfx9/Wireless-Device-Battery-Monitor/pull/4390
+        // https://github.com/krisgfx9/Wireless-Device-Battery-Monitor/issues/4284
+        // https://github.com/wushuai0802/myfinder-device-battery/blob/26d75aa/engine/providers/vgn_v4_keyboard.py#L1-L23
+        // https://github.com/battery-hub/battery-hub/blob/3dbfdd4/src/main/hid/drivers/table-more.js#L225-L227
+        (VGN, 0x2a03 | 0x200b) => (0x2a03, "VGN V98Pro V4 8K", device.product == 0x2a03),
+        (VGN, 0x2a04 | 0x200c) => (0x2a04, "VGN V98Pro V4 1K", device.product == 0x2a04),
+        (VGN, 0x2a0a | 0x201c) => (0x2a0a, "VGN V98Pro V4 TIMI", false),
+        (VGN, 0x2a06 | 0x2015) => (0x2a06, "VGN V87Pro V2", false),
+        (VGN, 0x2a08 | 0x2018) => (0x2a08, "VGN V108Pro", false),
         _ => return None,
     };
     let reading = Reading::new(id_of(device.vendor, receiver), name, Kind::Keyboard).wired(receiver != device.product);
     Some(if certain { reading } else { reading.unsure() })
 }
 
-fn channel(c: &Collection, cable: bool) -> bool {
-    let size = if cable { 64 } else { 20 };
+fn channel(c: &Collection, direct: bool) -> bool {
+    let size = if direct { 64 } else { 20 };
     let caps = c.caps;
     (caps.page, caps.usage, caps.input, caps.output) == (0xff60, 0x61, size, size)
 }
 
 fn supports(device: &HidDevice) -> bool {
-    device.bus == Bus::Usb && keyboard(device).is_some_and(|k| device.has(|c| channel(c, k.wired)))
+    device.bus == Bus::Usb && keyboard(device).is_some_and(|k| device.has(|c| channel(c, k.wired || device.vendor == VGN)))
 }
 
 fn read(device: &HidDevice) -> Vec<Reading> {
     let Some(blank) = keyboard(device) else { return Vec::new() };
     let end = Instant::now() + Duration::from_millis(930);
     polite::read(device, polite::USUAL, blank.clone(), |_| {
-        let Some(mut port) = device.open(Access::Talk, |c| channel(c, blank.wired)) else { return Answer::Silence };
+        let direct = blank.wired || device.vendor == VGN;
+        let Some(mut port) = device.open(Access::Talk, |c| channel(c, direct)) else { return Answer::Silence };
         port.flush();
-        let reply = if blank.wired { cable(&mut *port, end) } else { radio(&mut *port, end, device.vendor == 0x372e) };
+        let aula = device.vendor == 0x372e;
+        let reply = if direct { single(&mut *port, end, aula, device.is(VGN, 0x2a04)) } else { radio(&mut *port, end, aula) };
         match reply {
             Some((level, power)) => Answer::Is(blank.level(level).power(power)),
             None => Answer::Silence,
@@ -71,8 +83,10 @@ fn sum(bytes: &[u8]) -> u8 {
 const LEVEL: [u8; 6] = [9, 0x87, 0, 0, 1, 0];
 const REPLY: [u8; 7] = [9, 0x87, 0, 0, 1, 0, 2];
 
-fn decode(packet: &[u8], aula: bool) -> Option<(u8, Power)> {
-    if packet.len() != 64 || !packet.starts_with(&REPLY) || sum(packet) != 0xff {
+fn decode(packet: &[u8], aula: bool, tag: u8) -> Option<(u8, Power)> {
+    let mut prefix = REPLY;
+    prefix[4] = tag;
+    if packet.len() != 64 || !packet.starts_with(&prefix) || sum(packet) != 0xff {
         return None;
     }
     let level = packet[7];
@@ -92,12 +106,16 @@ fn send(port: &mut dyn Port, end: Instant, bytes: &[u8]) -> Option<()> {
     port.write_with_timeout(bytes, left(end)).then_some(())
 }
 
-fn cable(port: &mut dyn Port, end: Instant) -> Option<(u8, Power)> {
+fn single(port: &mut dyn Port, end: Instant, aula: bool, untagged: bool) -> Option<(u8, Power)> {
     let mut packet = [0; 64];
     packet[..6].copy_from_slice(&LEVEL);
-    packet[63] = 0x6e;
+    // The 2A04 receiver echoes a zero at offset four.
+    if untagged {
+        packet[4] = 0;
+    }
+    packet[63] = !sum(&packet[..63]);
     send(port, end, &packet)?;
-    hid::wait_for(port, left(end), &mut |packet| decode(packet, true))
+    hid::wait_for(port, left(end), &mut |r| decode(r, aula, packet[4]))
 }
 
 // Header bytes 2..4 carry the three bits of the sequence number in their top bits.
@@ -155,7 +173,7 @@ fn radio(port: &mut dyn Port, end: Instant, aula: bool) -> Option<(u8, Power)> {
         next = Some((seq + 1) & 7);
         send(port, end, &receipt(&frame))?;
     }
-    decode(&packet, aula)
+    decode(&packet, aula, REPLY[4])
 }
 
 #[cfg(test)]
@@ -239,6 +257,30 @@ mod tests {
             assert_eq!((r.level, r.power, r.certain), (Some(level), Power::OnBattery, certain));
         }
         assert!(!supports(&fake::device(0x373b, 0x1242, CABLE, &[])));
+    }
+
+    #[test]
+    fn vgn_receivers_and_cables_use_one_complete_packet() {
+        for (receiver, cable) in [(0x2a03, 0x200b), (0x2a04, 0x200c), (0x2a0a, 0x201c), (0x2a06, 0x2015), (0x2a08, 0x2018)] {
+            for pid in [receiver, cable] {
+                let (tag, check, level, tail) = if pid == 0x2a04 { (0, 0x6f, 92, 0x11) } else { (1, 0x6e, 30, 0x4e) };
+                let mut request = vec![0; 64];
+                request[..5].copy_from_slice(&[9, 0x87, 0, 0, tag]);
+                request[63] = check;
+                let mut data = vec![0; 64];
+                data[..9].copy_from_slice(&[9, 0x87, 0, 0, tag, 0, 2, level, 0]);
+                data[63] = tail;
+                let mut other = data.clone();
+                other[4] ^= 1;
+                other[63] = !sum(&other[..63]);
+                let steps = [Write(request), Input(other), Input(data)];
+                let r = simulate(VGN, pid, CABLE, "", &steps);
+                assert_eq!((r.level, r.power, r.wired), (Some(level), Power::OnBattery, pid == cable));
+                assert_eq!(r.certain, matches!(pid, 0x2a03 | 0x2a04));
+                assert_eq!(r.id, id_of(VGN, receiver));
+                assert!(!supports(&fake::device(VGN, pid, RADIO, &[])));
+            }
+        }
     }
 
     #[test]
