@@ -103,7 +103,7 @@ confirmed. Those only appear in the panel once they have given a level.
 
 **i-Rocks** — M31R, M49R
 
-**Inphic** — IN6, IN6 SE, IN9, IN9 Pro, IN9 Ultra, IN10, IN10 MAX, IN10R MAX, INX
+**Inphic** — IN6, IN6 SE, IN9, IN9 Pro, IN9 SLE, IN9 Ultra, IN10, IN10 MAX, IN10R MAX, INX
 
 **IO** — by Red Square Aurora PRO, Nova SE
 

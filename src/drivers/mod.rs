@@ -62,6 +62,7 @@ mod royuan_mouse;
 mod semico;
 mod sinowealth;
 mod sonix;
+mod sparklink;
 mod standard;
 mod steelseries;
 mod telink;
@@ -96,6 +97,7 @@ pub const DRIVERS: &[Driver] = &[
     sonix::DRIVER,
     compx::DRIVER,
     atk::DRIVER,
+    sparklink::DRIVER,
     areson::DRIVER,
     glorious::DRIVER,
     drivercore::DRIVER,

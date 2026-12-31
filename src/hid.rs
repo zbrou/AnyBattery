@@ -272,7 +272,7 @@ impl HidDevice {
             listeners.iter().position(|l| l.path == collection.path).map(|at| listeners.swap_remove(at).port)
         };
         let new = kept.is_none();
-        let Some(mut port) = kept.or_else(|| HidPort::open(collection, Access::Talk)) else { return heard };
+        let Some(mut port) = kept.or_else(|| HidPort::open(collection, Access::Listen)) else { return heard };
         let mut end = Instant::now() + if new { first } else { Duration::ZERO };
         while heard.len() < 100
             && let Some(report) = port.read(end.saturating_duration_since(Instant::now()).max(Duration::from_millis(5)))
@@ -284,7 +284,7 @@ impl HidDevice {
         }
         // Silence can also mean that the device was unplugged and this is not the same one.
         if heard.is_empty() && !new {
-            let Some(fresh) = HidPort::open(collection, Access::Talk) else { return heard };
+            let Some(fresh) = HidPort::open(collection, Access::Listen) else { return heard };
             port = fresh;
         }
         let listener = Listener { path: collection.path.clone(), port, used: Instant::now() };
