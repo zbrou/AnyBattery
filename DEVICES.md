@@ -13,7 +13,7 @@ confirmed. Those only appear in the panel once they have given a level.
 
 **Acer** — OMR404
 
-**AJAZZ** — AJ139 MAX, AJ179, AJ179 V2, AJ179 V2 MAX, AJ199 4K, AK820 Max, AK820 Max Plus, AK820MAX, AK980 Pro
+**AJAZZ** — AJ139 MAX, AJ139 V2 MC, AJ139P V3 MAX, AJ179, AJ179 V2, AJ179 V2 MAX, AJ199 4K, AK820 Max, AK820 Max Plus, AK820MAX, AK980 Pro, T520 Max
 
 **AKG** — N9 Hybrid
 
@@ -135,7 +135,7 @@ confirmed. Those only appear in the panel once they have given a level.
 
 **MAMBASNAKE** — M3
 
-**MCHOSE** — A5 Pro / Pro Max, A5 V2 Ultra, A7 V2 Ultra+, A7 V3 Ultra+, G75 Pro, G75 Pro V2, G87, G87 V2, G87 V3, G98, G98 Pro, G98 V2, G98 V3, GX87, GX87 V2, K7 Ultra, K7 V2 Ultra+, K87, K87 V3, K99, K99 V2, KX75, L7 Ultra+, R9, UT98, V7 Pro, V9 PRO, V9 Pro 2, V9 Turbo, V9 Turbo+, X9, X75, X75 V2, Z75, Z75S
+**MCHOSE** — A5 Pro / Pro Max, A5 V2 Ultra, A7 V2 Ultra+, A7 V3 Ultra+, G3 V2, G7, G7 Pro, G75 Pro, G75 Pro V2, G87, G87 V2, G87 V3, G98, G98 Pro, G98 V2, G98 V3, GX87, GX87 V2, K7 Ultra, K7 V2 Ultra+, K87, K87 V3, K99, K99 V2, KX75, L7 Ultra+, R9, UT98, V7 Pro, V9 PRO, V9 Pro 2, V9 Turbo, V9 Turbo+, X9, X75, X75 V2, Z75, Z75S
 
 **Microsoft** — Xbox 360 Controller, Xbox Adaptive Controller, Xbox Controller, Xbox Elite Controller, Xbox Elite Controller Series 2, Xbox One Controller, Xbox One S Controller, Xbox Series X|S Controller
 
@@ -197,7 +197,7 @@ confirmed. Those only appear in the panel once they have given a level.
 
 **Valve** — Steam Controller
 
-**VGN** — Dragonfly 3 Master, Dragonfly 3 MasterGT, Dragonfly 3 MINI SE+, Dragonfly F1, Dragonfly F1 SE, Dragonfly F1 V2 SE+, Dragonfly F2 Master, Dragonfly F2 MasterGT, Dragonfly F2 Turbo, Dragonfly F2 Turbo+, Dragonfly F2 Ultra+, Dragonfly Y2 V2 MasterGT, N75 Pro, N75 V2, Neon75 Air, Neon75 Extreme, Neon75 Turbo, UFO Pro, UFO Ultra, V87 V2, V98 Pro V3, V108, Y2 Master, Y2 Pro Max, Y2 Ultra
+**VGN** — Dragonfly 3 Master, Dragonfly 3 MasterGT, Dragonfly 3 MINI SE+, Dragonfly 3 MINI Turbo, Dragonfly 3 MINI Turbo+, Dragonfly 3 Pro, Dragonfly 3 RT+, Dragonfly 3 SE, Dragonfly 3 Turbo, Dragonfly 3 Turbo+, Dragonfly F1, Dragonfly F1 SE, Dragonfly F1 V2 Extreme, Dragonfly F1 V2 SE+, Dragonfly F1 V5 Air Turbo, Dragonfly F1 V5 Air Turbo+, Dragonfly F1 V5 Turbo, Dragonfly F1 V5 Turbo+, Dragonfly F2 Master, Dragonfly F2 MasterGT, Dragonfly F2 Turbo, Dragonfly F2 Turbo+, Dragonfly F2 Ultra+, Dragonfly King, Dragonfly Y2 V2 MasterGT, Falcon 3 Extreme, Falcon 3 Extreme+, N75 Pro, N75 V2, Neon75 Air, Neon75 Extreme, Neon75 Turbo, UFO Pro, UFO Ultra, V87 V2, V98 Pro V3, V108, Y2 Master, Y2 Pro Max, Y2 Ultra
 
 **VXE** — MAD R, R1 Pro / Pro Max, R1 SE+
 

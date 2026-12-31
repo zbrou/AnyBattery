@@ -65,7 +65,9 @@ mod standard;
 mod steelseries;
 mod telink;
 mod vaxee;
+mod vgn;
 mod xctech;
+mod yjx;
 
 pub struct Driver {
     /// Shown in reports.
@@ -101,7 +103,9 @@ pub const DRIVERS: &[Driver] = &[
     nordic::DRIVER,
     evision_mouse::DRIVER,
     mchose_mouse::DRIVER,
+    yjx::DRIVER,
     vaxee::DRIVER,
+    vgn::DRIVER,
     incott::DRIVER,
     ninjutso::DRIVER,
     telink::DRIVER,
