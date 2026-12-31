@@ -91,17 +91,19 @@ body{margin:0;background:var(--back);color:var(--text);font:17px/1.6 "Segoe UI V
 main,header,footer{max-width:1040px;margin:auto;padding:0 20px}
 header{display:flex;align-items:center;gap:12px;padding-top:20px;font-weight:600}header img{width:36px;height:36px}header a{margin-left:auto;font-weight:400}
 a{color:var(--tint)}a:focus-visible{outline:3px solid var(--tint);outline-offset:3px;border-radius:4px}
-h1{font:600 clamp(32px,5.4vw,54px)/1.12 "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;letter-spacing:-.02em;margin:56px 0 18px;max-width:17em;text-wrap:balance}
+h1{font:600 clamp(32px,4.6vw,48px)/1.12 "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;letter-spacing:-.02em;margin:0 0 18px;max-width:17em;text-wrap:balance}
 .lead{font-size:20px;color:var(--soft);max-width:36em;margin:0 0 28px}
 .go{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
 .go a{padding:12px 22px;border-radius:10px;text-decoration:none;font-weight:600;border:1px solid var(--line);color:var(--text)}
 .go a.main{background:var(--tint);border-color:var(--tint);color:var(--on)}
-.small{color:var(--soft);font-size:15px;margin:14px 0 40px}
-main img{display:block;width:100%;height:auto;border-radius:14px}
+.small{color:var(--soft);font-size:15px;margin:14px 0 0}
+main img{display:block;width:100%;height:auto}
+.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,470px);gap:24px;align-items:center;margin-top:40px}
+@media(max-width:860px){.top{grid-template-columns:minmax(0,1fr)}.top img{max-width:470px;margin:auto}}
 h2{font:600 28px/1.25 "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;margin:72px 0 14px}
 .brands{list-style:none;display:flex;flex-wrap:wrap;gap:8px;padding:0;margin:0 0 16px}.brands li{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:5px 13px}
+.pair{display:grid;gap:12px}
 .why{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:28px;margin:72px 0 40px}.why h3{margin:0 0 6px;font-size:19px}.why p{margin:0;color:var(--soft)}
-.pair{display:grid;gap:20px}
 details{border-top:1px solid var(--line);padding:14px 0}details:last-of-type{border-bottom:1px solid var(--line)}summary{cursor:pointer;font-weight:600}details p{margin:10px 0 4px;color:var(--soft);max-width:44em}
 footer{padding:48px 20px 60px;color:var(--soft);font-size:15px;display:flex;flex-wrap:wrap;gap:8px 24px}
 </style>
@@ -109,11 +111,15 @@ footer{padding:48px 20px 60px;color:var(--soft);font-size:15px;display:flex;flex
 <body>
 <header><img src="../images/logo.png" alt="">AnyBattery <a href="../" hreflang="en">English</a></header>
 <main>
+<div class="top">
+<div>
 <h1>La batería de todo lo inalámbrico, junto al reloj</h1>
 <p class="lead">Tu ratón, tu teclado, tus auriculares y tu mando en un panel pequeño. Ya puedes cerrar G HUB, Synapse, iCUE y compañía.</p>
 <div class="go"><a class="main" href="https://github.com/zbrou/AnyBattery/releases/latest/download/AnyBattery-x64.msi">Descargar para Windows</a><a href="https://github.com/zbrou/AnyBattery">Verla en GitHub</a></div>
 <p class="small">Gratis y con el código a la vista. Windows 10 y 11. Un solo archivo de menos de un mega. <a href="https://github.com/zbrou/AnyBattery/releases/latest">Para ordenadores ARM o sin instalador</a></p>
-<img src="../images/panel-es.png" width="2368" height="872" alt="El panel de AnyBattery en tres de sus estilos: barras, anillos y pilas">
+</div>
+<img src="../images/panel-es.png" width="1176" height="954" alt="El panel de AnyBattery: la batería del ratón, los auriculares y el teclado, y las horas que les quedan">
+</div>
 
 <section class="why">
 <div><h3>Tan ligera que se te olvida</h3><p>Unos 2 MB de memoria mientras espera. Lee las baterías cada cinco minutos y nunca cuando no estás, así que no deja la pantalla encendida ni el teclado despierto.</p></div>
@@ -122,8 +128,8 @@ footer{padding:48px 20px 60px;color:var(--soft);font-size:15px;display:flex;flex
 </section>
 
 <div class="pair">
-<img src="../images/styles-es.png" width="2368" height="784" loading="lazy" alt="Otros tres estilos: compacta, relleno y números">
-<img src="../images/settings-es.png" width="2368" height="1500" loading="lazy" alt="Ajustes: iniciar con Windows y avisos, dispositivos con un ojo para ocultar cada uno, y aspecto">
+<img src="../images/styles-es.png" width="2352" height="1536" loading="lazy" alt="Los seis estilos: barras, anillos, pilas, relleno, números y compacto">
+<img src="../images/settings-es.png" width="2352" height="1412" loading="lazy" alt="Ajustes: iniciar con Windows y avisos, dispositivos con un ojo para ocultar cada uno, y aspecto">
 </div>
 
 <h2>Funciona con</h2>

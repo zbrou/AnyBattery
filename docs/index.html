@@ -91,17 +91,19 @@ body{margin:0;background:var(--back);color:var(--text);font:17px/1.6 "Segoe UI V
 main,header,footer{max-width:1040px;margin:auto;padding:0 20px}
 header{display:flex;align-items:center;gap:12px;padding-top:20px;font-weight:600}header img{width:36px;height:36px}header a{margin-left:auto;font-weight:400}
 a{color:var(--tint)}a:focus-visible{outline:3px solid var(--tint);outline-offset:3px;border-radius:4px}
-h1{font:600 clamp(32px,5.4vw,54px)/1.12 "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;letter-spacing:-.02em;margin:56px 0 18px;max-width:17em;text-wrap:balance}
+h1{font:600 clamp(32px,4.6vw,48px)/1.12 "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;letter-spacing:-.02em;margin:0 0 18px;max-width:17em;text-wrap:balance}
 .lead{font-size:20px;color:var(--soft);max-width:36em;margin:0 0 28px}
 .go{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
 .go a{padding:12px 22px;border-radius:10px;text-decoration:none;font-weight:600;border:1px solid var(--line);color:var(--text)}
 .go a.main{background:var(--tint);border-color:var(--tint);color:var(--on)}
-.small{color:var(--soft);font-size:15px;margin:14px 0 40px}
-main img{display:block;width:100%;height:auto;border-radius:14px}
+.small{color:var(--soft);font-size:15px;margin:14px 0 0}
+main img{display:block;width:100%;height:auto}
+.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,470px);gap:24px;align-items:center;margin-top:40px}
+@media(max-width:860px){.top{grid-template-columns:minmax(0,1fr)}.top img{max-width:470px;margin:auto}}
 h2{font:600 28px/1.25 "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;margin:72px 0 14px}
 .brands{list-style:none;display:flex;flex-wrap:wrap;gap:8px;padding:0;margin:0 0 16px}.brands li{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:5px 13px}
+.pair{display:grid;gap:12px}
 .why{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:28px;margin:72px 0 40px}.why h3{margin:0 0 6px;font-size:19px}.why p{margin:0;color:var(--soft)}
-.pair{display:grid;gap:20px}
 details{border-top:1px solid var(--line);padding:14px 0}details:last-of-type{border-bottom:1px solid var(--line)}summary{cursor:pointer;font-weight:600}details p{margin:10px 0 4px;color:var(--soft);max-width:44em}
 footer{padding:48px 20px 60px;color:var(--soft);font-size:15px;display:flex;flex-wrap:wrap;gap:8px 24px}
 </style>
@@ -109,11 +111,15 @@ footer{padding:48px 20px 60px;color:var(--soft);font-size:15px;display:flex;flex
 <body>
 <header><img src="images/logo.png" alt="">AnyBattery <a href="es/" hreflang="es">Español</a></header>
 <main>
+<div class="top">
+<div>
 <h1>The battery of every wireless device, next to the clock</h1>
 <p class="lead">Your mouse, keyboard, headset and controller in one small panel. You can close G HUB, Synapse, iCUE and the rest.</p>
 <div class="go"><a class="main" href="https://github.com/zbrou/AnyBattery/releases/latest/download/AnyBattery-x64.msi">Download for Windows</a><a href="https://github.com/zbrou/AnyBattery">See it on GitHub</a></div>
 <p class="small">Free, and anyone can read its code. Windows 10 and 11. One file of less than a megabyte. <a href="https://github.com/zbrou/AnyBattery/releases/latest">For ARM computers, or without installer</a></p>
-<img src="images/panel-en.png" width="2368" height="872" alt="The AnyBattery panel in three of its styles: bars, rings and batteries">
+</div>
+<img src="images/panel-en.png" width="1176" height="954" alt="The AnyBattery panel: the battery of the mouse, the headset and the keyboard, and the hours they have left">
+</div>
 
 <section class="why">
 <div><h3>Light enough to forget</h3><p>About 2 MB of memory while it waits. It reads the batteries every five minutes and never while you are away, so it does not keep the screen on or the keyboard awake.</p></div>
@@ -122,8 +128,8 @@ footer{padding:48px 20px 60px;color:var(--soft);font-size:15px;display:flex;flex
 </section>
 
 <div class="pair">
-<img src="images/styles-en.png" width="2368" height="784" loading="lazy" alt="Three more styles: compact, fill and numbers">
-<img src="images/settings-en.png" width="2368" height="1500" loading="lazy" alt="Settings: start with Windows and alerts, devices with an eye to hide each one, and look">
+<img src="images/styles-en.png" width="2352" height="1536" loading="lazy" alt="The six styles: bars, rings, batteries, fill, numbers and compact">
+<img src="images/settings-en.png" width="2352" height="1412" loading="lazy" alt="Settings: start with Windows and alerts, devices with an eye to hide each one, and look">
 </div>
 
 <h2>Works with</h2>

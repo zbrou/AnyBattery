@@ -3,8 +3,10 @@
     python assets/pictures.py
 
 The program draws its own panel (examples/shots.rs), so the pictures are always what people
-get. Needs Python with Pillow.
+get. They are plain on purpose: the panel in the greys of Windows and nothing around it.
+Needs Python with Pillow.
 """
+import concurrent.futures
 import pathlib
 import subprocess
 import tempfile
@@ -12,7 +14,6 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ROOT = pathlib.Path(__file__).parent.parent
 OUT = ROOT / "docs" / "images"
-SCALE = 2
 TEXT = {
     "en": ("The battery of all your wireless\ndevices, next to the clock", "Windows 10 and 11  ·  free, no account needed"),
     "es": ("La batería de todos tus aparatos\ninalámbricos, junto al reloj", "Windows 10 y 11  ·  gratis y sin cuentas"),
@@ -31,38 +32,34 @@ def rounded(size, radius):
     return mask.resize(size, Image.LANCZOS)
 
 
-def background(size, radius=0):
-    """Diagonal gradient, from dark blue to dark purple."""
-    small = Image.new("RGB", (64, 64))
-    for y in range(64):
-        for x in range(64):
-            t = (x + y) / 126
-            small.putpixel((x, y), tuple(round(a + (b - a) * t) for a, b in zip((25, 32, 54), (66, 38, 96))))
-    picture = small.resize(size, Image.BICUBIC).convert("RGBA")
-    if radius:
-        picture.putalpha(rounded(size, radius))
+def framed(panel, scale):
+    """The panel with the round corners, the thin edge and the shadow that Windows gives it."""
+    margin, radius = 22 * scale, 8 * scale
+    size = (panel.width + 2 * margin, panel.height + 2 * margin)
+    mask = rounded(panel.size, radius)
+    shadow = Image.new("L", size)
+    shadow.paste(90, (margin, margin + 5 * scale), mask)
+    picture = Image.new("RGBA", size)
+    picture.putalpha(shadow.filter(ImageFilter.GaussianBlur(8 * scale)))
+    edge = Image.new("RGBA", panel.size, (67, 67, 67, 255))
+    inside = Image.new("L", panel.size)
+    inside.paste(rounded((panel.width - 2 * scale, panel.height - 2 * scale), radius - scale), (scale, scale))
+    edge.paste(panel, (0, 0), inside)
+    picture.paste(edge, (margin, margin), mask)
     return picture
 
 
-def place(picture, panel, x, y):
-    """Paste a panel with round corners and a soft shadow, as Windows shows it."""
-    mask = rounded(panel.size, 8 * SCALE)
-    shadow = Image.new("RGBA", picture.size)
-    shadow.paste((0, 0, 0, 150), (x, y + 10 * SCALE), mask)
-    alpha = picture.getchannel("A")
-    picture.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(14 * SCALE)))
-    picture.paste(panel, (x, y), mask)
-    picture.putalpha(alpha)
-
-
-def row(panels, gap=26, margin=44):
-    gap, margin = gap * SCALE, margin * SCALE
-    size = (sum(p.width for p in panels) + gap * (len(panels) - 1) + 2 * margin, max(p.height for p in panels) + 2 * margin)
-    picture = background(size, 16 * SCALE)
-    x = margin
-    for panel in panels:
-        place(picture, panel, x, margin)
-        x += panel.width + gap
+def grid(lines, scale):
+    """Panels in lines, each one next to the other."""
+    lines = [[framed(panel, scale) for panel in line] for line in lines]
+    size = (max(sum(p.width for p in line) for line in lines), sum(max(p.height for p in line) for line in lines))
+    picture, y = Image.new("RGBA", size), 0
+    for line in lines:
+        x = 0
+        for panel in line:
+            picture.alpha_composite(panel, (x, y))
+            x += panel.width
+        y += max(p.height for p in line)
     return picture
 
 
@@ -71,14 +68,15 @@ def font(size, bold=False):
 
 
 def social(panel, title, subtitle):
-    picture = background((1280, 640))
+    picture = Image.new("RGBA", (1280, 640), (24, 24, 24, 255))
     logo = Image.open(ROOT / "assets" / "logo.png").resize((112, 112), Image.LANCZOS)
     picture.alpha_composite(logo, (72, 96))
     draw = ImageDraw.Draw(picture)
     draw.text((206, 108), "AnyBattery", font=font(66, True), fill="white")
     draw.multiline_text((72, 262), title, font=font(36), fill="white", spacing=10)
     draw.text((72, 520), subtitle, font=font(23), fill=(255, 255, 255, 190))
-    place(picture, panel, 1280 - panel.width - 40, (640 - panel.height) // 2)
+    panel = framed(panel, 2).resize((560, round(560 * (panel.height + 88) / (panel.width + 88))), Image.LANCZOS)
+    picture.alpha_composite(panel, (1280 - panel.width - 24, (640 - panel.height) // 2))
     return picture.convert("RGB")
 
 
@@ -88,17 +86,25 @@ def save(picture, name):
     print(f"{path.relative_to(ROOT)}  {picture.width} x {picture.height}  {path.stat().st_size // 1024} KB")
 
 
+def shots(language, scale):
+    """Every picture of the example, by name."""
+    with tempfile.TemporaryDirectory() as folder:
+        subprocess.run([ROOT / "target" / "debug" / "examples" / "shots.exe", folder, language, str(scale)], check=True)
+        return {path.stem: load(path) for path in pathlib.Path(folder).glob("*.raw")}
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["cargo", "build", "--quiet", "--example", "shots"], cwd=ROOT, check=True)
+    with concurrent.futures.ThreadPoolExecutor() as pool:
+        drawn = {(language, scale): pool.submit(shots, language, scale) for language in TEXT for scale in (3, 2)}
     for language, (title, subtitle) in TEXT.items():
-        with tempfile.TemporaryDirectory() as folder:
-            subprocess.run(["cargo", "run", "--quiet", "--example", "shots", "--", folder, language, str(SCALE)], cwd=ROOT, check=True)
-            shot = lambda name: load(pathlib.Path(folder, name + ".raw"))
-            save(row([shot("bars-dark"), shot("rings-light"), shot("batteries-midnight")]), f"panel-{language}.png")
-            styles = [shot(n) for n in ("compact-dark", "fill-plum", "numbers-sand")]
-            save(row(styles), f"styles-{language}.png")
-            save(row([shot("settings-0-dark"), shot("settings-3-dark"), shot("settings-1-light")]), f"settings-{language}.png")
-            save(social(shot("bars-dark").resize((522, round(522 * shot("bars-dark").height / 696)), Image.LANCZOS), title, subtitle), f"social-{language}.png")
+        save(framed(drawn[language, 3].result()["cover"], 3), f"panel-{language}.png")
+        shot = drawn[language, 2].result()
+        styles = [["bars", "rings", "batteries"], ["fill", "numbers", "compact"]]
+        save(grid([[shot[f"grey-{name}"] for name in line] for line in styles], 2), f"styles-{language}.png")
+        save(grid([[shot[f"grey-settings-{tab}"] for tab in (0, 3, 1)]], 2), f"settings-{language}.png")
+        save(social(shot["cover"], title, subtitle), f"social-{language}.png")
 
 
 main()

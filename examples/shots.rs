@@ -44,18 +44,24 @@ fn main() {
         Row { power: Power::Charging, caption: texts.charging.into(), ..row("SteelSeries Arctis Nova 7", Kind::Headset, 75) },
         Row { online: false, caption: with(texts.off_since, texts.ago(7_300)), ..row("DualSense", Kind::Gamepad, 80) },
     ];
-    let mut all = devices.clone();
-    all.push(Row { hidden: true, ..row("Logitech MX Master 3S", Kind::Mouse, 90) });
+    // The ones of the pictures: nothing that needs a colour of its own.
+    let calm = vec![
+        Row { caption: hours(60), ..row("Razer Viper V3 Pro", Kind::Mouse, 64) },
+        Row { caption: hours(35), ..row("Logitech PRO X 2 LIGHTSPEED", Kind::Headset, 71) },
+        Row { caption: hours(90), ..row("Keychron K2 Max", Kind::Keyboard, 88) },
+        Row { online: false, caption: with(texts.off_since, texts.ago(7_300)), ..row("DualSense", Kind::Gamepad, 80) },
+    ];
+    let hidden = Row { hidden: true, ..row("Logitech MX Master 3S", Kind::Mouse, 90) };
 
     let mut pen = TextPainter::new();
     let fonts = Fonts::new(scale);
-    let mut shot = |name: String, page: Page, rows: &[Row], config: Config| {
-        let look =
-            Look::with(if config.theme == Theme::System { Theme::Dark } else { config.theme }, config.tint, Accent::FACTORY);
+    let mut shot = |name: String, page: Page, rows: &[Row], config: Config, accent: Accent| {
+        let look = Look::with(if config.theme == Theme::System { Theme::Dark } else { config.theme }, config.tint, accent);
+        let all: Vec<Row> = rows.iter().cloned().chain((rows.len() == 4).then(|| hidden.clone())).collect();
         let scene = Scene {
             page,
             rows,
-            all: if rows.len() == devices.len() { &all } else { rows },
+            all: &all,
             config: &config,
             texts,
             busy: false,
@@ -76,20 +82,30 @@ fn main() {
     };
 
     let base = Config { tip_seen: true, ..Config::default() };
+    // Windows with a grey accent.
+    let grey = Accent { dark: Color::rgb(0xd8d8d8), light: Color::rgb(0x4a4a4a) };
+    shot("cover".into(), Page::List, &calm[..3], base.clone(), grey);
+    for view in View::ALL {
+        shot(format!("grey-{}", view.code()), Page::List, &calm, Config { view: *view, ..base.clone() }, grey);
+    }
+    for (index, tab) in Tab::ALL.into_iter().enumerate() {
+        shot(format!("grey-settings-{index}"), Page::Settings(tab), &calm, base.clone(), grey);
+    }
     for view in View::ALL {
         for theme in Theme::ALL {
             let config = Config { view: *view, theme: *theme, ..base.clone() };
-            shot(format!("{}-{}", view.code(), theme.code()), Page::List, &devices, config);
+            shot(format!("{}-{}", view.code(), theme.code()), Page::List, &devices, config, Accent::FACTORY);
         }
     }
     for (index, tab) in Tab::ALL.into_iter().enumerate() {
         for theme in [Theme::Dark, Theme::Light] {
-            shot(format!("settings-{index}-{}", theme.code()), Page::Settings(tab), &devices, Config { theme, ..base.clone() });
+            let config = Config { theme, ..base.clone() };
+            shot(format!("settings-{index}-{}", theme.code()), Page::Settings(tab), &devices, config, Accent::FACTORY);
         }
     }
-    shot("two".into(), Page::List, &devices[..2], base.clone());
-    shot("tip".into(), Page::List, &devices[..2], Config { tip_seen: false, ..base.clone() });
-    shot("none".into(), Page::List, &[], base.clone());
+    shot("two".into(), Page::List, &devices[..2], base.clone(), Accent::FACTORY);
+    shot("tip".into(), Page::List, &devices[..2], Config { tip_seen: false, ..base.clone() }, Accent::FACTORY);
+    shot("none".into(), Page::List, &[], base.clone(), Accent::FACTORY);
 
     // Icons of the taskbar, on both of its colours.
     for light in [false, true] {

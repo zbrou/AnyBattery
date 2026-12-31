@@ -43,8 +43,8 @@ pub struct Look {
 /// The colour chosen in Windows, for dark backgrounds and for light ones.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Accent {
-    dark: Color,
-    light: Color,
+    pub dark: Color,
+    pub light: Color,
 }
 
 impl Accent {

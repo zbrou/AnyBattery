@@ -9,9 +9,9 @@ Sin G HUB, Synapse, iCUE, GG, Armoury Crate ni ningún otro programa de la marca
 
 [**Descargar**](https://github.com/zbrou/AnyBattery/releases/latest) · [Dispositivos compatibles](#dispositivos-compatibles) · [Página web](https://zbrou.github.io/AnyBattery/es/) · [English](README.md)
 
-</div>
+<img src="docs/images/panel-es.png" width="470" alt="El panel de AnyBattery: la batería del ratón, los auriculares y el teclado, y las horas que les quedan">
 
-![El panel en tres estilos: barras, anillos y pilas](docs/images/panel-es.png)
+</div>
 
 - **Todas las marcas en un panel.** Le pregunta a cada aparato igual que lo hace su propio programa.
 - **Diminuta.** Un archivo de menos de un mega que usa unos 2 MB de memoria mientras espera.
@@ -36,24 +36,32 @@ Si quieres comprobar que un archivo lo ha hecho GitHub a partir de este código,
 La primera vez te pregunta si la quieres siempre a la vista, al lado del reloj. En Windows 10, arrastra el
 icono hasta allí desde la flecha **˄** de la barra.
 
+## Estilos y ajustes
+
+<img src="docs/images/styles-es.png" alt="Los seis estilos: barras, anillos, pilas, relleno, números y compacto">
+
+Así se ven los seis con el tema oscuro de Windows. También hay temas claros y de colores.
+
+<img src="docs/images/settings-es.png" alt="Ajustes: iniciar con Windows y avisos, los aparatos con un ojo para ocultar cada uno, y el aspecto">
+
 ## Dispositivos compatibles
 
 | Marca | Auriculares | Ratones y teclados |
 | --- | --- | --- |
-| **Logitech** | G733, G535, G533, G933, G935, G522, G321, PRO X, ASTRO A20 X, A50 | G y MX: cualquier ratón o teclado con receptor Unifying, Bolt o LIGHTSPEED |
-| **Razer** | BlackShark V2 HyperSpeed, V3, V3 Pro, Kraken V4, Barracuda X, Nari | Viper, DeathAdder, Basilisk, Naga, BlackWidow, DeathStalker, Pro Type |
+| **Logitech** | G733, G535, G533, G930, G933, G935, G522, G321, PRO X, ASTRO A20 X, A30, A50 | G y MX: cualquier ratón o teclado con receptor Unifying, Bolt o LIGHTSPEED |
+| **Razer** | BlackShark V2 HyperSpeed, V3, V3 Pro, Kraken V4, Barracuda X, Hammerhead V3, Nari | Viper, DeathAdder, Basilisk, Naga, BlackWidow, DeathStalker, Pro Type |
 | **SteelSeries** | Arctis 1, 7, 7+, 9, Pro, Nova 3, 4, 5, 7, Pro, Elite, GameBuds | Aerox 3, 5, 9, Prime, Rival, Apex Pro TKL, Mini |
 | **Corsair** | VOID, HS55, HS70, HS80, Virtuoso | M65, M75, Dark Core, Scimitar, Ironclaw, Harpoon, Katar, Sabre, K57, K63, K65, K70, K100 |
 | **HyperX** | Cloud II, III, Alpha, Flight, Stinger, MIX 2 | Pulsefire Dart, Haste 2, Fuse |
-| **ASUS** | ROG Delta II, Delta S, Pelta, Cetra, TUF H3 | ROG Harpe, Keris, Gladius, Chakram, Spatha, Azoth, Falchion, Strix Scope II, TUF M4 |
-| **Glorious** |  | Model O, O-, D, D-, I, O 2, D 2, I 2, PRO |
+| **ASUS** | ROG Delta II, Delta S, Pelta, Cetra, Strix Go, TUF H3 | ROG Harpe, Keris, Gladius, Chakram, Spatha, Azoth, Falchion, Strix Scope II, TUF M4 |
+| **Glorious** | GHS | Model O, O-, D, D-, I, O 2, D 2, I 2, PRO |
 | **Redragon** |  | M719 Invader Pro, M801P Sniper Pro, M916 PRO 4K, M933, K1NG M999, Horus Pro, K707 |
-| **Y más** | JBL Quantum, Turtle Beach Stealth, Sony INZONE y PULSE, Audeze, Alienware, MSI, Jabra, Skullcandy, EPOS | Attack Shark, Pulsar, LAMZU, G-Wolves, WLmouse, VGN, VXE, ATK, Ninjutso, Endgame Gear, Finalmouse, ZOWIE, VAXEE, Darmoshark, Rapoo, DAREU, Cooler Master, Lenovo Legion, Delux, Inphic; teclados AULA, AJAZZ, Akko, MonsGeek, Epomaker, MCHOSE, CHERRY, LEOBOG, Royal Kludge, Lofree |
+| **Y más** | JBL Quantum, Turtle Beach Stealth, Sony INZONE y PULSE, Audeze, Alienware, MSI, Jabra, Skullcandy, EPOS | Attack Shark, Pulsar, LAMZU, G-Wolves, WLmouse, VGN, VXE, ATK, Ninjutso, Endgame Gear, Finalmouse, ZOWIE, VAXEE, Darmoshark, Rapoo, DAREU, Cooler Master, Lenovo Legion, Delux, Inphic, FNATIC, Genesis, HUAWEI, Philips Evnia; teclados AULA, AJAZZ, Akko, MonsGeek, Epomaker, MCHOSE, CHERRY, LEOBOG, Royal Kludge, Lofree |
 
 **Mandos:** Xbox, DualSense, DualShock 4, Switch Pro, Joy-Con, Steam Controller, 8BitDo, GameSir, Flydigi y BEITONG.<br>
 **Bluetooth:** cualquier aparato, de cualquier marca, cuya batería conozca Windows. También los portátiles.
 
-La [lista completa](DEVICES.md) tiene más de 800 modelos de unas 100 marcas. Con aparatos reales la hemos probado con un Razer Viper V3 Pro y unos Logitech G733; el resto está escrito a partir de documentación, capturas y otros proyectos libres, y se prueba contra esas conversaciones grabadas. Si el tuyo falla, dilo y se arregla.
+La [lista completa](DEVICES.md) tiene más de 900 modelos de más de 100 marcas. Con aparatos reales la hemos probado con un Razer Viper V3 Pro y unos Logitech G733; el resto está escrito a partir de documentación, capturas y otros proyectos libres, y se prueba contra esas conversaciones grabadas. Si el tuyo falla, dilo y se arregla.
 
 Los teclados Keychron con su firmware de fábrica solo dan su nivel por Bluetooth.
 
