@@ -4,7 +4,7 @@
 //!   (258A), are asked like the mice of [`super::drivercore`].
 //! - Model I 2, O 2, D 2 and O 2 Mini Wireless (093A) cannot be asked through their receiver: they
 //!   say their level on their own, every 20 to 40 seconds while they are being used, so the first
-//!   one takes a while to come. On the cable they do not say it, but the Model I 2 can be asked.
+//!   one takes a while to come. Only the Model I 2 is queried on its cable.
 //! - Model O3 and D3 Wireless (3794) answer in feature report 3. They have two batteries: a small
 //!   one inside, which is the one Glorious shows, and the one that can be swapped.
 //!
@@ -19,7 +19,7 @@ use super::Driver;
 use super::drivercore::{self, To};
 use super::mice::{self, Mouse, mouse};
 use crate::hid::{Access, Caps, Collection, HidDevice, Port};
-use crate::model::{Power, Reading};
+use crate::model::{Kind, Power, Reading};
 use std::time::Duration;
 
 pub const DRIVER: Driver = Driver { name: "glorious", supports: |d| mice::known(MICE, d).is_some() && d.has(channel(d)), read };
@@ -34,6 +34,9 @@ const MICE: &[Mouse] = &[
     mouse(0x258a_2023, 0x258a_2012, "Glorious Model D Wireless"),
     mouse(0x258a_2025, 0x258a_2014, "Glorious Model D- Wireless"),
     mouse(0x258a_2027, 0x258a_2015, "Glorious Model O PRO Wireless"),
+    // https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/0b52cbf/src/drivers/glorious.rs#L28
+    // The D PRO receiver uses the query in the same project's src/drivers/hitscan.rs.
+    mouse(0x258a_2029, 0,           "Glorious Model D PRO Wireless"),
     mouse(0x258a_2031, 0x258a_2018, "Glorious Series One PRO Wireless"),
     mouse(0x258a_2039, 0x258a_201d, "Glorious Series 2 PRO"),
     mouse(0x258a_2033, 0x258a_2019, "Glorious Model O 2 PRO"),
@@ -41,9 +44,11 @@ const MICE: &[Mouse] = &[
     mouse(0x258a_2035, 0x258a_201b, "Glorious Model O 2 PRO 4K/8KHz"),
     mouse(0x258a_2036, 0x258a_201c, "Glorious Model D 2 PRO 4K/8KHz"),
     mouse(0x093a_821d, MODEL_I2_CABLE, "Glorious Model I 2 Wireless"),
-    mouse(0x093a_822d, 0,           "Glorious Model O 2 Wireless"),
-    mouse(0x093a_824d, 0,           "Glorious Model D 2 Wireless"),
-    mouse(0x093a_826d, 0,           "Glorious Model O 2 Mini Wireless"),
+    // CORE listens on these three cables too. Do not send the I 2 query to any of them.
+    // https://github.com/battery-hub/battery-hub/blob/3dbfdd4/src/main/hid/drivers/glorious-v2.js
+    mouse(0x093a_822d, 0x093a_822a, "Glorious Model O 2 Wireless"),
+    mouse(0x093a_824d, 0x093a_824a, "Glorious Model D 2 Wireless"),
+    mouse(0x093a_826d, 0x093a_826a, "Glorious Model O 2 Mini Wireless"),
     // One receiver for both, which does not say which one it has.
     mouse(0x3794_a300, 0x3794_a312, "Glorious Model O3 / D3 Wireless"),
     mouse(0x3794_a300, 0x3794_a322, "Glorious Model O3 / D3 Wireless"),
@@ -64,10 +69,15 @@ fn channel(device: &HidDevice) -> fn(&Collection) -> bool {
 fn read(device: &HidDevice) -> Vec<Reading> {
     let Some(reading) = mice::known(MICE, device) else { return Vec::new() };
     let channel = channel(device);
-    if device.vendor == PIXART && !reading.wired {
+    let number = mice::number(device);
+    if device.vendor == PIXART && number != MODEL_I2_CABLE {
+        let reading = if reading.wired { reading.unsure() } else { reading };
         let heard = device.overheard(channel, Duration::from_millis(300), |r| news(r).is_some());
-        return vec![with(reading, heard.iter().rev().find_map(|r| news(r)).map(|level| (level, Power::OnBattery)))];
+        let level = heard.iter().rev().find_map(|r| news(r));
+        let found = level.map(|pct| (pct, mice::power(reading.wired, pct)));
+        return vec![with(reading, found)];
     }
+    let reading = if number == 0x258a_2029 { reading.unsure() } else { reading };
     let Some(mut port) = device.open(Access::Features, channel) else { return vec![reading] };
     match device.vendor {
         SINOWEALTH => {
@@ -141,7 +151,29 @@ fn series_3(port: &mut dyn Port, reading: Reading) -> Vec<Reading> {
         name: "Glorious InfinitePlay battery".into(), // what they call the one that can be swapped
         ..reading.clone()
     };
-    vec![with(reading, inner), with(swappable.unsure(), pack)]
+    let dock = (!reading.wired && port.caps().feature == 64).then(|| {
+        let bay = Reading::new(format!("{}:dock", reading.id), "Glorious InfinitePlay Dock", Kind::Other).unsure();
+        with(bay, dock_status(port))
+    });
+    let mut readings = vec![with(reading, inner), with(swappable.unsure(), pack)];
+    readings.extend(dock);
+    readings
+}
+
+/// The A300 can report a pack in its own charging bay even while the mouse is asleep.
+/// https://github.com/mattvv/omarchy-glorious-mouse/blob/b6c0cab/BarWidget.qml#L18-L25
+/// https://github.com/Virel0/glorious-linux/blob/821955b/src/v3.rs#L131-L149
+fn dock_status(port: &mut dyn Port) -> Option<(u8, Power)> {
+    if !port.set_feature(&[3, 0xaa, 0xe2, 0]) {
+        return None;
+    }
+    port.pause(Duration::from_millis(100));
+    match port.get_short_feature(3, 64)?.as_slice() {
+        [3, 0xaa, 0xe2, 4..=60, state @ 1..=2, pct @ 0..=100, _, _, ..] => {
+            Some((*pct, if *state == 1 { Power::Charging } else { Power::Full }))
+        }
+        _ => None,
+    }
 }
 
 #[cfg(test)]
@@ -160,6 +192,25 @@ mod tests {
         let readings = read(&device);
         assert_eq!(device.fake.unwrap().left(), 0);
         readings
+    }
+
+    #[test]
+    fn d_pro_receiver_only_uses_the_battery_page() {
+        let steps = [SetFeature(hex("00 00 00 02 02 00 83")), Feature(hex("00 a1 00 02 02 00 83 00 39"))];
+        let r = read_all(0x258a, 0x2029, &[CLASSIC], &steps).remove(0);
+        assert_eq!((r.id.as_str(), r.level, r.certain, r.wired), ("258a:2029", Some(57), false, false));
+    }
+
+    #[test]
+    fn other_pixart_cables_only_listen_and_keep_the_receiver_id() {
+        for (cable, receiver) in [(0x822a, "093a:822d"), (0x824a, "093a:824d"), (0x826a, "093a:826d")] {
+            let steps = [Input(hex("06 fb 45 00 00 00 00 00")), Input(hex("06 fb ff 01")), Input(hex("06 f6 02"))];
+            let r = read_all(PIXART, cable, &[SETTINGS, NEWS], &steps).remove(0);
+            assert_eq!((r.id.as_str(), r.level, r.wired, r.certain), (receiver, Some(69), true, false));
+            let quiet = read_all(PIXART, cable, &[NEWS], &[Silence]).remove(0);
+            assert_eq!(quiet.level, None);
+            assert!(!(DRIVER.supports)(&fake::device(PIXART, cable, SETTINGS, &[])));
+        }
     }
 
     #[test]
@@ -213,8 +264,16 @@ mod tests {
     #[test]
     fn model_o3_has_two_batteries() {
         let ask = SetFeature(hex("03 bb 82 00"));
-        let steps = [ask.clone(), Feature(hex("03 bb 82 08 02 50 0f 3c 01 4c 0f a0"))];
-        let [inner, pack] = read_all(0x3794, 0xa300, &[SETTINGS], &steps).try_into().unwrap();
+        let dock = SetFeature(hex("03 aa e2 00"));
+        let steps = [
+            ask.clone(),
+            Feature(hex("03 bb 82 08 02 50 0f 3c 01 4c 0f a0")),
+            dock.clone(),
+            Feature(hex("03 aa e2 05 01 34 0e af 00")),
+        ];
+        let readings = read_all(0x3794, 0xa300, &[SETTINGS], &steps);
+        let [inner, pack, bay] = readings.as_slice() else { panic!("expected three battery slots") };
+        assert_eq!((bay.id.as_str(), bay.level, bay.power, bay.certain), ("3794:a300:dock", Some(52), Power::Charging, false));
         assert_eq!((inner.level, inner.power, inner.id.as_str()), (Some(76), Power::Charging, "3794:a300"));
         assert_eq!((pack.level, pack.power, pack.id.as_str()), (Some(80), Power::OnBattery, "3794:a300:swappable"));
         // Without the second one, and on the cable.
@@ -223,8 +282,19 @@ mod tests {
         assert_eq!((inner.level, inner.power, inner.wired), (Some(100), Power::Full, true));
         assert_eq!((pack.level, pack.certain), (None, false));
         // Asleep: an empty report. The answer to another program is not for us either.
-        let steps = [ask, Feature(hex("03")), Feature(hex("03 bb 80 03 01 03 03")), Feature(hex("03 bb 82 00"))];
+        let steps = [ask, Feature(hex("03")), Feature(hex("03 bb 80 03 01 03 03")), Feature(hex("03 bb 82 00")), dock, Silence];
         assert!(read_all(0x3794, 0xa300, &[SETTINGS], &steps).iter().all(|r| r.level.is_none()));
+    }
+
+    #[test]
+    fn dock_rejects_empty_faulty_and_foreign_answers() {
+        for reply in
+            ["03 aa e2 05 00 64 00 00 00", "03 aa e2 05 03 2c 00 00 00", "03 bb 82 08 02 28 00 00", "03 aa e2 05 01 ff 00 00"]
+        {
+            let steps =
+                [SetFeature(hex("03 bb 82")), Silence, Silence, Silence, SetFeature(hex("03 aa e2")), Feature(hex(reply))];
+            assert!(read_all(0x3794, 0xa300, &[SETTINGS], &steps).iter().all(|r| r.level.is_none()));
+        }
     }
 
     #[test]

@@ -22,7 +22,8 @@
 use crate::drivers::{id, id_of};
 use crate::hid::{self, Access, Caps, HidDevice, Port};
 use crate::model::{Kind, Power, Reading};
-use std::time::Duration;
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 pub struct Headset {
     vendor: u16,
@@ -41,7 +42,9 @@ enum Language {
     /// Centurion inside long reports.
     Wrapped,
     G321,
+    A30,
     A50,
+    A50Gen3,
     A50Gen4,
 }
 use Language::*;
@@ -62,6 +65,10 @@ const HEADSETS: &[Headset] = &[
     Headset { vendor: 0x046d, product: 0x0b39, name: "Logitech G321 LIGHTSPEED", language: G321 },
     Headset { vendor: 0x046d, product: 0x0b0b, name: "ASTRO A50 X", language: A50 },
     Headset { vendor: 0x046d, product: 0x0b1c, name: "ASTRO A50 (Gen 5)", language: A50 },
+    Headset { vendor: 0x9886, product: 0x0050, name: "ASTRO A30", language: A30 },
+    Headset { vendor: 0x9886, product: 0x0062, name: "ASTRO A30", language: A30 },
+    Headset { vendor: 0x9886, product: 0x004f, name: "ASTRO A30", language: A30 },
+    Headset { vendor: 0x9886, product: 0x0015, name: "ASTRO A50 (Gen 3)", language: A50Gen3 },
     Headset { vendor: 0x9886, product: 0x002c, name: "ASTRO A50 (Gen 4)", language: A50Gen4 },
 ];
 
@@ -72,13 +79,17 @@ impl Language {
             Receiver(_) | Cable(_) => Caps { page: 0xffa0, usage: 0x0001, input: 64, output: 64, feature: 0 },
             Wrapped => Caps { page: 0xff03, usage: 0x0001, input: 271, output: 271, feature: 0 },
             G321 => Caps { page: 0xff00, usage: 0x0212, input: 61, output: 61, feature: 67 },
-            A50 | A50Gen4 => Caps { page: 0xff32, usage: 0x0074, input: 64, output: 64, feature: 0 },
+            A30 => Caps { page: 0xff03, usage: 1, input: 64, output: 0, feature: 0 },
+            A50 | A50Gen3 | A50Gen4 => Caps { page: 0xff32, usage: 0x0074, input: 64, output: 64, feature: 0 },
         }
     }
 
     /// Some of these collections also have a feature report, which only matters where it is used.
     fn belongs(self, caps: Caps) -> bool {
         let place = self.place();
+        if matches!(self, A30) {
+            return (caps.page, caps.usage) == (place.page, place.usage) && caps.input >= 21;
+        }
         let feature = if place.feature == 0 { 0 } else { caps.feature };
         Caps { feature, ..caps } == place
     }
@@ -94,10 +105,15 @@ pub fn read(device: &HidDevice, headset: &Headset) -> Vec<Reading> {
         _ => (id(device), false),
     };
     let reading = Reading::new(id, headset.name, Kind::Headset).wired(wired);
+    if matches!(headset.language, A30) {
+        return vec![a30(device, reading)];
+    }
+    let reading = if matches!(headset.language, A50Gen3) { reading.unsure() } else { reading };
     let port = device.open(Access::Talk, |c| headset.language.belongs(c.caps));
     let level = port.and_then(|mut port| match headset.language {
         G321 => g321(&mut *port),
         A50 => a50(&mut *port),
+        A50Gen3 => a50_gen3(&mut *port),
         A50Gen4 => a50_gen4(&mut *port),
         language => Centurion { port: &mut *port, language, bridge: None, mark: 1 }.level(),
     });
@@ -105,6 +121,64 @@ pub fn read(device: &HidDevice, headset: &Headset) -> Vec<Reading> {
         Some((level, power)) => reading.level(level).power(power),
         None => reading,
     }]
+}
+
+/// A30 broadcasts a change only once every 26–31 minutes on battery. Keep it until
+/// the disconnect event, with a time limit in case that event was lost.
+/// https://github.com/battery-hub/battery-hub/issues/279#issuecomment-8152720205
+/// https://github.com/battery-hub/battery-hub/blob/3dbfdd4/src/main/hid/drivers/logitech-f2.js#L17-L26
+struct Broadcast {
+    key: (u16, u32),
+    when: Instant,
+    level: u8,
+    power: Power,
+}
+
+fn a30(device: &HidDevice, reading: Reading) -> Reading {
+    static LAST: Mutex<Vec<Broadcast>> = Mutex::new(Vec::new());
+    let key = (device.product, device.place);
+    let reading = if device.product == 0x0050 { reading } else { reading.unsure() };
+    let incoming = device.overheard(|c| A30.belongs(c.caps), Duration::from_millis(60), |_| true);
+    let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
+    last.retain(|entry| entry.when.elapsed() < Duration::from_secs(40 * 60));
+    for frame in incoming.iter().rev() {
+        let Some(body) = frame.strip_prefix(&[0xf2, 0, 0, 12, 30, 0x82, 0x40, 0, 0, 0xf2, 0]) else { continue };
+        match body {
+            [5, 0, 0, 0, 0, 7, 0, 0x1f, 0 | 1, ..] => last.retain(|entry| entry.key != key),
+            [6, 0, 0, 0, 0, 2, 0, pct @ 0..=100, tens, state @ (0 | 2), ..] if *tens == pct / 10 * 10 => {
+                last.retain(|entry| entry.key != key);
+                last.push(Broadcast { key, when: Instant::now(), level: *pct, power: power(*state) });
+            }
+            _ => continue,
+        }
+        break;
+    }
+    match last.iter().find(|entry| entry.key == key) {
+        Some(entry) => reading.level(entry.level).power(entry.power),
+        None => reading,
+    }
+}
+
+/// Only the 0015 with numbered reports. A link check precedes the four status fields.
+/// Use different sequence numbers to keep the two replies apart. No Gen 4 battery query.
+/// https://github.com/BenStein1/OpenAstroCC/blob/0d5857f/docs/FINDINGS.md#L674-L688
+/// https://github.com/krisgfx9/Wireless-Device-Battery-Monitor/blob/c46ba83/src/drivers/astro.cpp#L15-L25
+fn a50_gen3(port: &mut dyn Port) -> Option<(u8, Power)> {
+    let wait = Duration::from_millis(80);
+    let link = hid::ask(port, &[2, 0x54], wait, |r| match r {
+        [2, 2, 1, state, ..] => Some(*state),
+        _ => None,
+    })?;
+    if link & 3 == 0 {
+        return None;
+    }
+    hid::ask(port, &[2, 0x72, 0x41, 1], wait, |r| match r {
+        [2, 2, 0x50, 2, 1, _, 0, 2, 2, _, 0, 2, 3, _, 0, 2, 4, raw, 0, ..] if raw & 127 <= 100 => {
+            let level = raw & 127;
+            Some((level, on_base_power(level, raw & 0x80 != 0 || link & 1 != 0)))
+        }
+        _ => None,
+    })
 }
 
 /// Start of every question to a G735. The message comes after it.
@@ -409,6 +483,36 @@ mod tests {
     }
 
     #[test]
+    fn a30_keeps_only_the_last_event_for_each_receiver() {
+        let charging = "> f2 00 00 0c 1e 82 40 00 00 f2 00 06 00 00 00 00 02 00 43 3c 02";
+        let inconsistent = "> f2 00 00 0c 1e 82 40 00 00 f2 00 06 00 00 00 00 02 00 43 32 00";
+        let gone = "> f2 00 00 0c 1e 82 40 00 00 f2 00 05 00 00 00 00 07 00 1f 01";
+        for pid in [0x0050, 0x0062, 0x004f] {
+            let r = headset(0x9886, pid, charging);
+            assert_eq!((r.level, r.power, r.certain), (Some(67), Power::Charging, pid == 0x0050));
+            assert_eq!(level(0x9886, pid, inconsistent).0, Some(67));
+            assert_eq!(level(0x9886, pid, "> -").0, Some(67));
+            assert_eq!(level(0x9886, pid, &format!("{charging}\n{gone}")).0, None);
+            assert_eq!(level(0x9886, pid, inconsistent).0, None);
+        }
+    }
+
+    #[test]
+    fn a50_gen_3_needs_a_link_and_the_tagged_status_for_this_sequence() {
+        let query = "02 54 > 02 02 01 02\n02 72 41 01";
+        let fields = "02 01 01 00 02 02 01 00 02 03 80 00 02 04 64 00";
+        let seen = |lines: &str| level(0x9886, 0x0015, lines);
+        assert_eq!(seen(&format!("{query} > 02 02 50 {fields}")), (Some(100), Power::OnBattery));
+        assert_eq!(seen(&format!("{query} > 02 02 10 {fields} > -")).0, None);
+        assert_eq!(
+            seen(&format!("{query} > 02 02 50 02 01 01 00 02 02 01 00 02 03 80 00 02 04 a3 00")),
+            (Some(35), Power::Charging)
+        );
+        assert_eq!(seen("02 54 > 02 02 01 00").0, None);
+        assert_eq!(seen(&format!("{query} > 02 02 50 02 01 > -")).0, None);
+    }
+
+    #[test]
     fn only_in_their_own_collection() {
         for headset in HEADSETS {
             let place = headset.language.place();
@@ -418,6 +522,11 @@ mod tests {
                 Caps { input: 20, ..place },
                 Caps { output: 20, ..place },
             ] {
+                if matches!(headset.language, A30) && wrong.output == 20 {
+                    // This is a listener. The output report length is irrelevant.
+                    assert!(headset.language.belongs(wrong));
+                    continue;
+                }
                 assert!(
                     find(&fake::device(headset.vendor, headset.product, wrong, &[])).is_none(),
                     "{} {wrong:04x?}",

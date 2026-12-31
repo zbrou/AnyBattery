@@ -46,7 +46,8 @@ fn read(device: &HidDevice) -> Vec<Reading> {
     let wired = own.is_some_and(|p| p.cable == device.product);
     let Some(mut port) = open(device, own, wired) else { return own.map(|p| p.reading(wired)).into_iter().collect() };
     let port = &mut *port;
-    let slots = if wired { Vec::new() } else { paired(port, device, own) };
+    // The only documented requests on these two receivers are the direct battery queries.
+    let slots = if wired || matches!(device.product, 0x02b4 | 0x02f5) { Vec::new() } else { paired(port, device, own) };
     let mut readings = Vec::new();
     if let (Some(own), true) = (own, slots.is_empty()) {
         readings.push(own.ask(port, if wired { own.tags.1 } else { own.tags.0 }, wired));
@@ -339,6 +340,10 @@ const PRODUCTS: &[Product] = &[
     keyboard(0x02d2, 0x02d4, "Razer BlackWidow V4 Low-Profile Tenkeyless HyperSpeed", (2, 3)),
     keyboard(0x02d5, 0x02d7, "Razer BlackWidow V4 Tenkeyless HyperSpeed", (2, 3)),
     keyboard(0x02da, 0x02cd, "Razer Joro", (3, 3)),
+    // https://github.com/battery-hub/battery-hub/blob/3dbfdd419c2f8f877d85603d7d1a8f5566bf86b4/src/main/hid/drivers/razer-devices.js#L102-L114
+    // No preferred interface documented. Try the first control collection, as for a mouse.
+    keyboard(0x02b4, 0x02b3, "Razer BlackWidow V4 Pro 75%", (0, 0)).unseen(),
+    keyboard(0x02f5, 0x02f4, "Razer Reclusa Mini", (0, 0)).unseen(),
     // Both live behind the receiver 0904.
     mouse(0, 0x0075, "Razer Turret for Xbox One (mouse)"),
     keyboard(0, 0x023e, "Razer Turret for Xbox One (keyboard)", (2, 2)),
@@ -521,6 +526,13 @@ const HEADSETS: &[Headset] = &[
     audio(Way::Short, 0x0a5b, 0, "Razer BlackShark V3 X HyperSpeed for Xbox"),
     audio(Way::Short, 0x1021, 0x1022, "Razer BlackShark V3 X HyperSpeed for PlayStation").unseen(),
     audio(Way::Buds, 0x0a64, 0, "Razer Hammerhead V3 X HyperSpeed"),
+    // https://github.com/battery-hub/battery-hub/blob/3dbfdd419c2f8f877d85603d7d1a8f5566bf86b4/src/main/hid/drivers/table.js#L2584-L2617
+    // The cable number 05b3 has conflicting identifications.
+    audio(Way::Short, 0x05b2, 0, "Razer Barracuda V2 X").unseen(),
+    audio(Way::Buds, 0x0a61, 0, "Razer Hammerhead V3 HyperSpeed").unseen(),
+    audio(Way::Buds, 0x0a68, 0, "Razer Hammerhead V3 HyperSpeed for Xbox").unseen(),
+    audio(Way::Buds, 0x0a6c, 0, "Razer Hammerhead V3 HyperSpeed for PlayStation").unseen(),
+    audio(Way::Buds, 0x0a81, 0, "Razer Hammerhead V3 HyperSpeed Kuromi Edition").unseen(),
     audio(Way::Steps, 0x0528, 0, "Razer BlackShark V2 Pro (2020)"),
     audio(Way::Steps, 0x0536, 0, "Razer Barracuda X (2021)"),
     audio(Way::Steps, 0x051c, 0, "Razer Nari"),
@@ -1041,6 +1053,19 @@ mod tests {
 
     /// The bytes of OpenRazer's pull request 2899 with the level of HaloBattery's issue 280.
     #[test]
+    fn new_keyboards_use_their_own_tag_without_listing_slots() {
+        for (radio, cable) in [(0x02b4, 0x02b3), (0x02f5, 0x02f4)] {
+            for (pid, tag) in [(radio, "9f"), (cable, "1f")] {
+                let steps = [battery(tag, "80", "00 80"), battery(tag, "84", "00 00")].concat();
+                let reading = one(pid, MEDIA, &steps);
+                assert_eq!((reading.kind, reading.level, reading.wired), (Kind::Keyboard, Some(50), pid == cable));
+                assert_eq!(&*reading.id, format!("1532:{radio:04x}"));
+                assert!(!reading.certain);
+            }
+        }
+    }
+
+    #[test]
     fn reads_the_blackshark_v3_x() {
         let question = captured("07 00 03 00 00 00 02 07 80", 64, 0x85);
         let steps = [
@@ -1052,6 +1077,9 @@ mod tests {
         ];
         let reading = one(0x057d, SHORT, &steps);
         assert_eq!((reading.level, reading.power), (Some(49), Power::Charging));
+        let barracuda = one(0x05b2, SHORT, &steps);
+        assert_eq!((barracuda.level, barracuda.power, barracuda.certain), (Some(49), Power::Charging, false));
+        assert!(!supports(&device(0x05b3, SHORT, &[])));
         let off = Feature(captured("07 02 03 00 00 00 02 07 80 ff ff", 64, 0x85));
         assert_eq!(one(0x057c, SHORT, &[SetFeature(question), off]).level, None);
     }
@@ -1066,7 +1094,13 @@ mod tests {
                 SetFeature(captured("02 00 03 00 00 00 00 07 80", 64, 0x87)),
                 Feature(captured(&format!("02 02 03 00 00 00 02 07 80 {levels}"), 64, sum)),
             ];
-            one(0x0a64, SHORT, &steps[..if ears == 0 { 2 } else { 4 }]).level
+            let script = &steps[..if ears == 0 { 2 } else { 4 }];
+            let original = one(0x0a64, SHORT, script);
+            for pid in [0x0a61, 0x0a68, 0x0a6c, 0x0a81] {
+                let reading = one(pid, SHORT, script);
+                assert_eq!((reading.level, reading.certain), (original.level, false));
+            }
+            original.level
         };
         assert_eq!(read(3, "5e 5e", 0x85), Some(94));
         assert_eq!(read(3, "5e 10", 0xcb), Some(16));

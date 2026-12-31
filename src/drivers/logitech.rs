@@ -88,6 +88,9 @@ const BOLT: u16 = 0xc548;
 /// Wireless mice and keyboards on their cable. Many more Logitech products have a cable and these
 /// collections, but no battery, so only the ones in the list are asked.
 const CABLES: &[Model] = &[
+    // https://github.com/pwr-Solaar/Solaar/blob/e7304c4/lib/logitech_receiver/descriptors.py#L356-L382
+    Model { product: 0xc06b, kind: Kind::Mouse, name: "Logitech G700" },
+    Model { product: 0xc07c, kind: Kind::Mouse, name: "Logitech G700s" },
     Model { product: 0xc081, kind: Kind::Mouse, name: "Logitech G900 Chaos Spectrum" },
     Model { product: 0xc082, kind: Kind::Mouse, name: "Logitech G403 Wireless" },
     Model { product: 0xc086, kind: Kind::Mouse, name: "Logitech G903 LIGHTSPEED" },
@@ -177,6 +180,7 @@ impl Route {
         }
         match device.vendor {
             LOGITECH if device.product >> 8 == 0xc5 => Some(Route::Receiver(6, false)),
+            LOGITECH if matches!(device.product, 0xc06b | 0xc07c) && !device.has(|c| in_page(c, 0xff00, 1, 7)) => None,
             LOGITECH => find(CABLES, device.product).map(Route::Cable),
             _ => None,
         }
@@ -200,6 +204,7 @@ fn is_long(c: &Collection) -> bool {
 fn read(device: &HidDevice) -> Vec<Reading> {
     match Route::of(device) {
         Some(Route::Receiver(slots, listed)) => receiver(device, slots, listed),
+        Some(Route::Cable(model)) if matches!(model.product, 0xc06b | 0xc07c) => vec![g700(device, model)],
         Some(Route::Cable(model)) => direct(device, model).map(|reading| reading.wired(true)).into_iter().collect(),
         Some(Route::Headset(model)) => direct(device, model).into_iter().collect(),
         Some(Route::Other(headset)) => headsets::read(device, headset),
@@ -250,7 +255,10 @@ fn receiver(device: &HidDevice, slots: u8, listed: bool) -> Vec<Reading> {
         let sure = listed && !known.features.is_empty();
         let kind = known.kind;
         let Some(reading) = finish(known, answer, || plain_name(device, kind)) else { continue };
-        let reading = if sure { reading } else { reading.unsure() };
+        let mut reading = if sure { reading } else { reading.unsure() };
+        if device.is(LOGITECH, 0xc531) {
+            reading.id = id(device);
+        }
         // A receiver can keep the same device in two slots after pairing it again. Only one of them works.
         match readings.iter_mut().find(|r| r.id == reading.id) {
             Some(other) if other.level.is_none() => *other = reading,
@@ -259,6 +267,23 @@ fn receiver(device: &HidDevice, slots: u8, listed: bool) -> Vec<Reading> {
         }
     }
     readings
+}
+
+/// Only HID++ 1.0 register 07, at device index zero on the cable. This pair shares the C531 receiver.
+/// https://github.com/hex-dump/perihub/blob/c0e478e/docs/protocols/logitech-hidpp10.md#L23-L50
+/// https://github.com/pwr-Solaar/Solaar/blob/e7304c4/lib/logitech_receiver/hidpp10_constants.py#L188
+fn g700(device: &HidDevice, model: &Model) -> Reading {
+    let mut reading = Reading::new(id_of(LOGITECH, 0xc531), model.name, model.kind).unsure().wired(true).trust(Trust::Steps);
+    let Some(mut port) = device.open(Access::Talk, |c| in_page(c, 0xff00, 1, 7)) else { return reading };
+    let question = [SHORT, 0, 0x81, 7, 0, 0, 0];
+    if let Some(charge) = crate::hid::ask(&mut *port, &question, FIRST_WAIT, |r| match r {
+        [SHORT, 0, 0x81, 7, step, state, _] => register_07(&[*step, *state]).ok(),
+        _ => None,
+    }) {
+        reading.level = charge.level;
+        reading.power = charge.power;
+    }
+    reading
 }
 
 /// A device on its cable, or a headset, which its receiver speaks for.
@@ -906,6 +931,18 @@ mod tests {
 
     // The conversations are made of pieces recorded from real devices (by OpenLogi, Solaar and the battery
     // monitors named above), with our mark in the low half of byte 3. Some names and unit numbers are invented.
+
+    #[test]
+    fn g700_cables_do_not_probe_for_features() {
+        for (product, name) in [(0xc06b, "Logitech G700"), (0xc07c, "Logitech G700s")] {
+            let cable = At(171, product, USUAL);
+            let r = cable.scan("10 00 81 07 00 00 00 > 10 01 81 07 07 00 00 > 10 00 81 07 05 21 00").remove(0);
+            assert_eq!(said(&r), (name, Some(50), Power::Charging, Trust::Steps));
+            assert_eq!((r.id.as_str(), r.wired, r.certain), ("046d:c531", true, false));
+            assert_eq!(cable.scan("10 00 81 07 > 10 00 81 07 ff 00 00 > -")[0].level, None);
+            assert!(!(DRIVER.supports)(&fake::device_with(LOGITECH, product, NEWEST, &[])));
+        }
+    }
 
     #[test]
     fn a_mouse_on_a_lightspeed_receiver() {

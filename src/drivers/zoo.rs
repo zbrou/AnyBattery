@@ -50,7 +50,11 @@ fn no_answer_breaks_a_driver() {
     }
     std::panic::set_hook(usual);
     if let Some(file) = std::env::var_os("ASKED") {
-        std::fs::write(file, asked.into_iter().collect::<Vec<_>>().join("\n")).unwrap();
+        let scripted = fake::SCRIPTED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut lines = asked.into_iter().collect::<Vec<_>>();
+        lines.push("# Scripted tests in order: VID:PID, operation, page:usage, full report".into());
+        lines.extend(scripted.iter().cloned());
+        assert!(std::fs::write(file, lines.join("\n")).is_ok(), "could not write ASKED");
     }
     let missing: Vec<_> = DRIVERS.iter().map(|d| d.name).filter(|name| !tried.contains_key(name)).collect();
     assert!(missing.is_empty(), "no other test opened a device of {missing:?}: run all of them, and one by one");

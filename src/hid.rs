@@ -100,6 +100,10 @@ pub trait Port {
     fn caps(&self) -> Caps;
     /// Send an output report. Short ones are filled up with zeros.
     fn write(&mut self, report: &[u8]) -> bool;
+    /// Limit a write to the time remaining in a multi-report exchange.
+    fn write_with_timeout(&mut self, report: &[u8], timeout: Duration) -> bool {
+        !timeout.is_zero() && self.write(report)
+    }
     /// Send an output report through the control pipe.
     fn set_output(&mut self, report: &[u8]) -> bool;
     /// Wait for the next input report.
@@ -219,7 +223,7 @@ impl HidDevice {
         #[cfg(test)]
         if let Some(fake) = &self.fake {
             fake::note(self);
-            return self.collections.iter().find(|c| wanted(c)).map(|c| fake.port(c.caps));
+            return self.collections.iter().find(|c| wanted(c)).map(|c| fake.port(self, c.caps));
         }
         self.collections
             .iter()
@@ -243,7 +247,7 @@ impl HidDevice {
         #[cfg(test)]
         if let Some(fake) = &self.fake {
             fake::note(self);
-            let mut port = fake.port(collection.caps);
+            let mut port = fake.port(self, collection.caps);
             heard.extend(std::iter::from_fn(|| port.read(Duration::ZERO)));
             return heard;
         }
@@ -565,14 +569,18 @@ impl Port for HidPort {
     }
 
     fn write(&mut self, report: &[u8]) -> bool {
-        if self.caps.output == 0 || report.len() > self.caps.output as usize {
+        self.write_with_timeout(report, Duration::from_millis(400))
+    }
+
+    fn write_with_timeout(&mut self, report: &[u8], timeout: Duration) -> bool {
+        if timeout.is_zero() || self.caps.output == 0 || report.len() > self.caps.output as usize {
             return false;
         }
         let data = padded(report, self.caps.output);
         let mut overlapped = self.overlapped();
         // SAFETY: `finish` does not return while Windows still uses the buffer.
         let started = unsafe { WriteFile(self.handle.0, data.as_ptr().cast(), data.len() as u32, null_mut(), &mut overlapped) };
-        self.finish(&mut overlapped, started, Duration::from_millis(400)).is_some()
+        self.finish(&mut overlapped, started, timeout).is_some()
     }
 
     fn set_output(&mut self, report: &[u8]) -> bool {
@@ -681,10 +689,10 @@ pub mod fake {
     pub struct Script(Arc<Mutex<VecDeque<Step>>>, Option<Arc<Mutex<Noise>>>);
 
     impl Script {
-        pub fn port(&self, caps: Caps) -> Box<dyn Port> {
+        pub fn port(&self, device: &HidDevice, caps: Caps) -> Box<dyn Port> {
             match &self.1 {
                 Some(noise) => Box::new(NoisyPort { caps, noise: noise.clone() }),
-                None => Box::new(FakePort { caps, steps: self.0.clone() }),
+                None => Box::new(FakePort { caps, steps: self.0.clone(), id: (device.vendor, device.product) }),
             }
         }
 
@@ -706,12 +714,27 @@ pub mod fake {
         }
     }
 
+    /// Full scripted exchanges for ASKED. Random input seldom reaches later parts of a handshake.
+    pub static SCRIPTED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
     struct FakePort {
+        id: (u16, u16),
         caps: Caps,
         steps: Arc<Mutex<VecDeque<Step>>>,
     }
 
     impl FakePort {
+        fn record(&self, action: &str, data: &[u8], length: u16) {
+            if std::env::var_os("ASKED").is_none() {
+                return;
+            }
+            let (vid, pid) = self.id;
+            let Caps { page, usage, .. } = self.caps;
+            let bytes = padded(data, length).iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(" ");
+            let line = format!("{vid:04x}:{pid:04x}\t{action}\t{page:04x}:{usage:04x}\t{bytes}");
+            SCRIPTED.lock().unwrap_or_else(PoisonError::into_inner).push(line);
+        }
+
         fn sent(&mut self, report: &[u8], feature: bool, length: u16) -> bool {
             assert!(report.len() <= length as usize, "report of {} bytes in a collection of {length}", report.len());
             let mut steps = self.steps.lock().unwrap();
@@ -746,21 +769,29 @@ pub mod fake {
             self.caps
         }
         fn write(&mut self, report: &[u8]) -> bool {
+            self.record("write", report, self.caps.output);
             self.sent(report, false, self.caps.output)
         }
         fn set_output(&mut self, report: &[u8]) -> bool {
+            self.record("set output", report, self.caps.output);
             self.sent(report, false, self.caps.output)
         }
         fn read(&mut self, _: Duration) -> Option<Vec<u8>> {
             self.next(self.caps.input, |s| if let Step::Input(data) = s { Some(data) } else { None })
         }
-        fn get_input(&mut self, _: u8) -> Option<Vec<u8>> {
+        fn get_input(&mut self, id: u8) -> Option<Vec<u8>> {
+            self.record("get input", &[id], self.caps.input);
             self.next(self.caps.input, |s| if let Step::Input(data) = s { Some(data) } else { None })
         }
         fn set_feature(&mut self, report: &[u8]) -> bool {
+            self.record("set feature", report, self.caps.feature);
             self.sent(report, true, self.caps.feature)
         }
-        fn get_feature(&mut self, _: u8) -> Option<Vec<u8>> {
+        fn get_feature(&mut self, id: u8) -> Option<Vec<u8>> {
+            self.get_short_feature(id, self.caps.feature)
+        }
+        fn get_short_feature(&mut self, id: u8, length: u16) -> Option<Vec<u8>> {
+            self.record("get feature", &[id], length);
             self.next(self.caps.feature, |s| if let Step::Feature(data) = s { Some(data) } else { None })
         }
         /// The fake keeps the level in byte 1 and the charging mark in byte 2.

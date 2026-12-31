@@ -36,7 +36,7 @@ def names():
         text = re.split(r"#\[cfg\(test\)\]\s*(?:pub )?mod \w+", file.read_text(encoding="utf-8"))[0]
         text = "\n".join(re.sub(r"(?<!:)//.*", "", line) for line in text.split("\n"))
         for name in re.findall(r'"((?:[^"\\]|\\.)*)"', text):
-            if re.fullmatch(r"[A-Z0-9i][\w.\-+&|/' ()]+", name) and " " in name and len(name) < 70 and not SKIP.search(name):
+            if re.fullmatch(r"[A-Z0-9i][\w.\-+&|/' ()%]+", name) and " " in name and len(name) < 70 and not SKIP.search(name):
                 yield name
 
 
