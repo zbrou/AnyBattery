@@ -231,7 +231,7 @@ impl App {
                 _ => level,
             };
             reading.level = Some(steady);
-            known.trend.update(steady, reading.power != Power::OnBattery, elapsed);
+            known.trend.update(steady, reading.power != Power::OnBattery, elapsed, reading.trust == Trust::Voltage);
             known.level = Some(steady);
             known.trust = reading.trust;
             known.seen = time;
@@ -295,7 +295,10 @@ impl App {
                 None => texts.off.to_string(),
             },
         };
-        let left = || known.zip(level).and_then(|(k, l)| k.trend.left(l)).and_then(|seconds| texts.left(seconds));
+        let left = || {
+            let (known, level) = known.zip(level)?;
+            texts.left(known.trend.left(level, known.trust == Trust::Voltage)?)
+        };
         let caption = match self.config.detail {
             Detail::None => String::new(),
             Detail::Full if state.is_empty() => left().unwrap_or_default(),

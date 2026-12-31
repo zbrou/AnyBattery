@@ -272,7 +272,7 @@ impl Config {
                 Trust::Steps => put("from", "steps"),
             }
             put("seen", &device.seen.to_string());
-            put("trend", &device.trend.to_text());
+            put("use", &device.trend.to_text());
         }
         text
     }
@@ -314,7 +314,8 @@ impl Config {
                     "from" if value == "voltage" => device.trust = Trust::Voltage,
                     "from" if value == "steps" => device.trust = Trust::Steps,
                     "seen" => device.seen = value.parse().unwrap_or(0),
-                    "trend" => device.trend = Trend::from_text(value).unwrap_or_default(),
+                    // The "trend" of version 1.0.0 was wrong for many devices, so it is not read.
+                    "use" => device.trend = Trend::from_text(value).unwrap_or_default(),
                     _ => {}
                 }
             }
@@ -388,7 +389,7 @@ mod tests {
                 level: Some(27),
                 trust: Trust::Voltage,
                 seen: crate::win::now(),
-                trend: Trend::from_text("27 120 3600 9").unwrap(),
+                trend: Trend::from_text("27 120 9.5 3600").unwrap(),
             }],
         }
     }

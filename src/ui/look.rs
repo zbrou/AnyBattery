@@ -120,7 +120,7 @@ impl Look {
             dark: p.dark,
             contrast: false,
             back,
-            glass: back.fade(if matches!(theme, Theme::System | Theme::Dark) { 72 } else { 80 }),
+            glass: back.fade(94),
             text,
             soft: text.fade(if p.dark { 77 } else { 74 }),
             faint: text.fade(if p.dark { 46 } else { 62 }),
@@ -143,7 +143,7 @@ impl Look {
 
     /// The same on top of the blurred background, which shows through the cards too, as in Windows.
     pub fn on_glass(self) -> Self {
-        let card = if self.dark { self.text.fade(6) } else { Color::rgb(0xffffff).fade(70) };
+        let card = if self.dark { self.text.fade(5) } else { Color::rgb(0xffffff).fade(70) };
         Look { back: self.glass, card, ..self }
     }
 
@@ -327,6 +327,12 @@ mod tests {
             // Measured in Windows 11 with a black window behind and with a white one.
             for behind in if look.dark { [0x3a3a3a, 0x929292] } else { [0x858585, 0xfdfdfd] } {
                 let back = over(look.back, Color::rgb(behind));
+                // As dark or as light as without it. What is behind can only be guessed, as in Windows.
+                let solid = Color::rgb(palette(*theme).back);
+                for shift in [16, 8, 0] {
+                    let part = |c: Color| (c.0 >> shift & 0xff) as u8;
+                    assert!(part(back).abs_diff(part(solid)) <= 10, "{theme:?} {behind:06x} {:06x}", back.0);
+                }
                 for under in [back, over(look.card, back)] {
                     assert!(over(look.text, under).contrast(under) > 7.0, "{theme:?} {behind:06x} text");
                     assert!(over(look.soft, under).contrast(under) > 4.5, "{theme:?} {behind:06x} soft");
