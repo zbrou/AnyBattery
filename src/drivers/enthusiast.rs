@@ -25,6 +25,8 @@ pub const DRIVER: Driver = Driver { name: "enthusiast", supports: |d| mice::know
 
 const COOLER_MASTER: u16 = 0x2516;
 const ZOWIE: u16 = 0x04a5;
+const FNATIC: u16 = 0x2f0e;
+const HUAWEI: u16 = 0x12d1;
 
 const MICE: &[Mouse] = &[
     // One receiver for both mice, that says which one it has.
@@ -32,6 +34,13 @@ const MICE: &[Mouse] = &[
     mouse(0x2516_01b7, 0x2516_0167, "Cooler Master MM712 / MM731"),
     mouse(0x04a5_8006, 0x04a5_8005, "ZOWIE EC-CW"),
     mouse(0x361d_0100, 0, "Finalmouse UltralightX"),
+    // The cable (0204) may claim a full battery regardless of the charge.
+    // https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/0b52cbf77a3dcf62255b8d557134c2c61e344070/src/drivers/fnatic.rs#L54-L80
+    // https://github.com/HeyOkay/HaloBattery/blob/ee15d11bf5a360d84db7ef44b9a38930b18ec0fb/docs/protocols.md#L5683-L5693
+    mouse(0x2f0e_0203, 0, "FNATIC BOLT"),
+    // https://github.com/battery-hub/battery-hub/issues/319#issuecomment-7398931561
+    // https://github.com/battery-hub/battery-hub/blob/3dbfdd419c2f8f877d85603d7d1a8f5566bf86b4/src/main/hid/drivers/table.js#L1716-L1728
+    mouse(0x12d1_10db, 0, "HUAWEI CD28-S"),
 ];
 
 fn control(device: &HidDevice) -> fn(&Collection) -> bool {
@@ -42,6 +51,8 @@ fn control(device: &HidDevice) -> fn(&Collection) -> bool {
         }
         // The newer receiver has another page.
         ZOWIE => |c| (c.caps.page >= 0xff00 || c.caps.page == 0x00ff) && (c.caps.input, c.caps.output) == (65, 65),
+        HUAWEI => |c| (c.caps.page, c.caps.usage, c.caps.input, c.caps.output) == (0xffb3, 1, 64, 64),
+        FNATIC => |c| c.interface == Some(1) && (c.caps.page, c.caps.usage, c.caps.input, c.caps.output) == (0xff, 1, 65, 65),
         _ => |c| (c.caps.page, c.caps.usage) == (0xff00, 0x0001) && c.caps.input >= 16 && c.caps.output >= 16,
     }
 }
@@ -64,6 +75,26 @@ fn read(device: &HidDevice) -> Vec<Reading> {
                 None => vec![reading],
             }
         }
+        HUAWEI => mice::ask(device, reading.unsure(), Access::Talk, control(device), |port| {
+            // Report 5 on the receiver. The little-endian sum covers the payload after byte 2.
+            hid::ask(port, &[5, 0x20, 0, 0x1a, 6], Duration::from_millis(475), |r| match r {
+                [5, _, _, 0x1a, _, _, _, 0..=0xfd, pct @ 1..=100, state @ 0..=2, ..] => {
+                    let power = match state {
+                        1 => Power::Charging,
+                        2 => Power::Full,
+                        _ => Power::OnBattery,
+                    };
+                    Some((*pct, power))
+                }
+                _ => None,
+            })
+        }),
+        FNATIC => mice::ask(device, reading, Access::Talk, control(device), |port| {
+            hid::ask(port, &[0, 0x0c], Duration::from_millis(450), |r| match r {
+                [0, 0x0c, pct @ 1..=100, ..] if r.len() == 65 => Some((*pct, Power::OnBattery)),
+                _ => None,
+            })
+        }),
         ZOWIE => mice::ask(device, reading, Access::Talk, control(device), |port| {
             let level = zowie(port)?;
             Some((level, mice::power(wired, level)))
@@ -202,6 +233,39 @@ mod tests {
         assert_eq!((reading.level, reading.power), (None, Power::Charging));
         assert_eq!(read_one(0x361d, 0x0100, FINAL, &[ask("a4"), Input(hex("05 03 24 01 00"))]).level, None);
         assert_eq!([2_000, 2_900, 3_880, 4_170, 4_400, 5_000].map(percent), [None, Some(0), Some(50), Some(75), Some(100), None]);
+    }
+
+    #[test]
+    fn huawei_uses_the_receivers_power_report_only() {
+        let caps = Caps { page: 0xffb3, ..FINAL };
+        let steps = [
+            Write(fake::hex("05 20 00 1a 06")),
+            Input(fake::hex("05 00 00 aa 00 00 00 00 ff 00")),
+            Input(fake::hex("05 00 00 1a 00 00 00 fe 64 00")),
+            Input(fake::hex("05 00 00 1a 00 00 00 00 65 00")),
+            Input(fake::hex("05 00 00 1a 00 00 00 00 37 01")),
+        ];
+        let r = read_one(HUAWEI, 0x10db, caps, &steps);
+        assert_eq!((r.level, r.power, r.certain), (Some(55), Power::Charging, false));
+        assert!(!(DRIVER.supports)(&fake::device(HUAWEI, 0x10db, Caps { page: 0xffb2, ..caps }, &[])));
+        assert!(!(DRIVER.supports)(&fake::device(HUAWEI, 0x10dd, caps, &[])));
+    }
+
+    #[test]
+    fn bolt_uses_only_the_receivers_second_interface() {
+        let caps = Caps { page: 0xff, ..BENQ };
+        let steps =
+            [Write(vec![0, 12]), Input(vec![0, 13, 30]), Input(vec![0, 12, 255]), Input(vec![0, 12, 0]), Input(vec![0, 12, 44])];
+        let mut d = fake::device(FNATIC, 0x0203, caps, &steps);
+        d.collections[0].interface = Some(0);
+        assert!(!(DRIVER.supports)(&d));
+        d.collections[0].interface = Some(1);
+        assert!((DRIVER.supports)(&d));
+        let r = read(&d).remove(0);
+        assert_eq!((&*r.name, r.level), ("FNATIC BOLT", Some(44)));
+        assert!(d.fake.as_ref().is_some_and(|s| s.left() == 0));
+        d.product = 0x0204;
+        assert!(!(DRIVER.supports)(&d));
     }
 
     #[test]

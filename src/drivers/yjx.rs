@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 pub const DRIVER: Driver = Driver { name: "yjx", supports, read };
 
 const MICE: &[Mouse] = &[
+    mouse(0x25aa_2012, 0, "Philips Evnia SPK9418"),
     mouse(0x3837_4245, 0x3837_418c, "MCHOSE G3 V2"),
     mouse(0xa8a5_2255, 0xa8a4_2255, ""),
     mouse(0xa8a5_2266, 0xa8a4_2266, ""),
@@ -46,6 +47,14 @@ fn supports(device: &HidDevice) -> bool {
 
 fn read(device: &HidDevice) -> Vec<Reading> {
     let Some(mut reading) = mice::known(MICE, device) else { return Vec::new() };
+    if device.is(0x25aa, 0x2012) {
+        let heard = device.overheard(channel, Duration::from_millis(170), |r| evnia(r).is_some());
+        let reading = reading.unsure();
+        return vec![match heard.iter().rev().find_map(|r| evnia(r)) {
+            Some((level, power)) => reading.level(level).power(power),
+            None => reading,
+        }];
+    }
     let end = Instant::now() + Duration::from_millis(850);
     let label = device.label.trim().to_ascii_lowercase();
     let mut port = device.open(Access::Talk, channel);
@@ -124,6 +133,18 @@ fn ask<T>(port: &mut dyn Port, request: &[u8], end: Instant, mut accept: impl Fn
     hid::wait_for(port, left().min(Duration::from_millis(400)), &mut accept)
 }
 
+// A query wakes this mouse. Listen for its own power events instead.
+// https://github.com/PlumWolf/philips-f1-web-driver/blob/4f193ef14c18021230ac205d7099fb43a3b8da88/docs/protocol.md#L228-L252
+// https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/0b52cbf77a3dcf62255b8d557134c2c61e344070/src/drivers/vgn_hub.rs#L42-L44
+fn evnia(report: &[u8]) -> Option<(u8, Power)> {
+    match report {
+        [0, 0xaa, 0xfa, _, _, _, _, _, _, 0xd0, level @ 0..=100, flag @ 0..=1, ..] => {
+            Some((*level, mice::power(*flag == 1, *level)))
+        }
+        _ => None,
+    }
+}
+
 fn battery(report: &[u8], plain: bool) -> Option<(u8, Power)> {
     match report {
         [0, start, 0x30, mark, _, _, _, _, _, level @ 1..=100, charging @ 0..=1, ..]
@@ -153,6 +174,19 @@ mod tests {
         let r = read(&d).remove(0);
         assert!(d.fake.as_ref().is_some_and(|s| s.left() == 0));
         r
+    }
+
+    #[test]
+    fn evnia_is_never_polled() {
+        let events = [
+            Input(hex("00 aa fa 00 00 00 00 00 00 d0 48 00")),
+            Input(hex("00 aa fa 00 00 00 00 00 00 d0 47 01")),
+            Input(hex("00 aa fa 00 00 00 00 00 00 10 01 00")),
+            Input(hex("00 aa fa 00 00 00 00 00 00 d0 ff 00")),
+        ];
+        let r = run(0x25aa, 0x2012, "", &events);
+        assert_eq!((r.level, r.power, r.certain), (Some(71), Power::Charging, false));
+        assert_eq!(run(0x25aa, 0x2012, "", &[]).level, None);
     }
 
     #[test]
