@@ -27,6 +27,8 @@ You need [Rust](https://rustup.rs) and the Microsoft C++ build tools, which the 
 
 To see the panel with made-up devices, set the variable `DEMO` to `1` before `cargo run`.
 
+GitHub checks and builds everything with the version of Rust that `.github/workflows/build.yml` says.
+
 After adding devices, `python assets/devices.py` writes the list of models again.
 
     src/hid.rs          find HID devices and talk to them

@@ -438,10 +438,10 @@ impl Link {
         };
         for _ in 0..2 {
             self.long.flush();
-            let short = self.short.as_mut().map(|short| {
+            let mut short = self.short.as_mut();
+            if let Some(short) = &mut short {
                 short.flush();
-                short
-            });
+            }
             let sent = match (question.first(), short) {
                 (Some(&SHORT), Some(short)) => short.write(question),
                 (Some(&LONG), _) => self.long.write(question),
