@@ -21,12 +21,23 @@ use crate::hid::{self, Access, Collection, HidDevice, Port};
 use crate::model::{Power, Reading, Trust};
 use std::time::Duration;
 
-pub const DRIVER: Driver = Driver { name: "enthusiast", supports: |d| mice::known(MICE, d).is_some() && d.has(control(d)), read };
+pub const DRIVER: Driver = Driver { name: "enthusiast", supports, read };
+
+fn supports(d: &HidDevice) -> bool {
+    if d.vendor == REALTEK {
+        let label = d.label.to_ascii_lowercase();
+        if !mice::is_mouse(d) || !(label.contains("motospeed") || label.contains("x6") || label.trim() == "dongle 8k") {
+            return false;
+        }
+    }
+    mice::known(MICE, d).is_some() && d.has(control(d))
+}
 
 const COOLER_MASTER: u16 = 0x2516;
 const ZOWIE: u16 = 0x04a5;
 const FNATIC: u16 = 0x2f0e;
 const HUAWEI: u16 = 0x12d1;
+const REALTEK: u16 = 0x0bda;
 
 const MICE: &[Mouse] = &[
     // One receiver for both mice, that says which one it has.
@@ -44,6 +55,9 @@ const MICE: &[Mouse] = &[
     // https://github.com/wushuai0802/myfinder-device-battery/issues/3841 (report 05 on MI_01)
     // https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/0b52cbf/src/drivers/requested.rs#L93-L112
     mouse(0x12d1_10dd, 0, "HUAWEI CD28"),
+    // https://github.com/OpenMouse-Project/mouse-protocol/pull/113
+    // https://github.com/krisgfx9/Wireless-Device-Battery-Monitor/issues/2476
+    mouse(0x0bda_ffe0, 0, "Motospeed X6"),
 ];
 
 fn control(device: &HidDevice) -> fn(&Collection) -> bool {
@@ -54,6 +68,9 @@ fn control(device: &HidDevice) -> fn(&Collection) -> bool {
         }
         // The newer receiver has another page.
         ZOWIE => |c| (c.caps.page >= 0xff00 || c.caps.page == 0x00ff) && (c.caps.input, c.caps.output) == (65, 65),
+        REALTEK => {
+            |c| c.interface == Some(4) && c.caps == hid::Caps { page: 0xffc1, usage: 1, input: 64, output: 64, feature: 0 }
+        }
         HUAWEI if device.product == 0x10dd => {
             |c| c.interface == Some(1) && c.caps == hid::Caps { page: 0xffb3, usage: 1, input: 64, output: 64, feature: 0 }
         }
@@ -80,6 +97,23 @@ fn read(device: &HidDevice) -> Vec<Reading> {
                 Some((_, level, charging)) => vec![reading.level(level).power(mice::power(charging, level))],
                 None => vec![reading],
             }
+        }
+        REALTEK => {
+            // Some 8K receivers share the ID. Do not name a generic one after the X6.
+            let label = device.label.to_ascii_lowercase();
+            let reading =
+                if label.contains("motospeed") || label.contains("x6") { reading.unsure() } else { mice::unknown(device, "") };
+            // OpenMouse's captured B4 06 response, not the B5 command channel.
+            // https://github.com/OpenMouse-Project/mouse-protocol/blob/986b85a/src/motospeed/index.ts#L78-L108
+            mice::ask(device, reading, Access::Talk, control(device), |port| {
+                hid::ask_within(port, &[0xb3, 6], Duration::from_millis(800), |r| {
+                    if r.len() != 64 || !r.starts_with(&[0xb4, 6, 0]) || !(1..=5).contains(&r[17]) || r[5] >= r[17] {
+                        return None;
+                    }
+                    let level = r[20] & 0x7f;
+                    (level <= 100).then_some((level, mice::power(r[20] & 0x80 != 0, level)))
+                })
+            })
         }
         HUAWEI => mice::ask(device, reading.unsure(), Access::Talk, control(device), |port| {
             // Report 5 on the receiver. The little-endian sum covers the payload after byte 2.
@@ -239,6 +273,29 @@ mod tests {
         assert_eq!((reading.level, reading.power), (None, Power::Charging));
         assert_eq!(read_one(0x361d, 0x0100, FINAL, &[ask("a4"), Input(hex("05 03 24 01 00"))]).level, None);
         assert_eq!([2_000, 2_900, 3_880, 4_170, 4_400, 5_000].map(percent), [None, Some(0), Some(50), Some(75), Some(100), None]);
+    }
+
+    #[test]
+    fn x6_only_reads_the_wireless_settings_report() {
+        // https://github.com/OpenMouse-Project/mouse-protocol/blob/986b85a/src/motospeed/index.test.ts#L17-L35
+        let mut frame = fake::hex("b4 06 00 22 22 02 90 01 20 03 b0 04 80 0c c0 12 0d 05 05 01 2e");
+        let caps = Caps { page: 0xffc1, usage: 1, input: 64, output: 64, feature: 0 };
+        let pointer = Caps { page: 1, usage: 2, input: 8, output: 0, feature: 0 };
+        for (name, value, power) in [("Motospeed X6", 46, Power::OnBattery), ("Dongle 8K", 0xae, Power::Charging)] {
+            frame[20] = value;
+            let steps = [Write(fake::hex("b3 06")), Input(fake::hex("b4 06")), Input(frame.clone())];
+            let mut d = fake::device_with(REALTEK, 0xffe0, &[pointer, caps], &steps);
+            d.collections[1].interface = Some(4);
+            d.label = name.into();
+            assert!((DRIVER.supports)(&d));
+            let r = read(&d).remove(0);
+            assert_eq!((r.level, r.power, r.certain), (Some(46), power, false));
+            assert_eq!(r.name.contains("Motospeed"), name.contains("Motospeed"));
+            d.label = "Darmoshark M3 V2".into();
+            assert!(!(DRIVER.supports)(&d));
+            d.product = 0xfff1;
+            assert!(!(DRIVER.supports)(&d));
+        }
     }
 
     #[test]

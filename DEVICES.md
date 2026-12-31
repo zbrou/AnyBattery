@@ -147,6 +147,8 @@ confirmed. Those only appear in the panel once they have given a level.
 
 **Moondrop** — GM01 Pro
 
+**Motospeed** — X6
+
 **MSI** — CLUTCH GM31 LIGHTWEIGHT WIRELESS, STRIKE PRO WIRELESS, VERSA 300 ELITE WIRELESS, VERSA PRO WIRELESS
 
 **Ninjutso** — Sora, Sora 4K, Sora V2, Sora V2 8K, Sora V3, Ten
