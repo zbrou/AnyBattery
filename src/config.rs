@@ -314,8 +314,11 @@ impl Config {
                     "from" if value == "voltage" => device.trust = Trust::Voltage,
                     "from" if value == "steps" => device.trust = Trust::Steps,
                     "seen" => device.seen = value.parse().unwrap_or(0),
-                    // The "trend" of version 1.0.0 was wrong for many devices, so it is not read.
                     "use" => device.trend = Trend::from_text(value).unwrap_or_default(),
+                    // From version 1.0.0, where it was wrong for the ones that only give their voltage.
+                    "trend" if device.trust != Trust::Voltage => {
+                        device.trend = Trend::from_first_version(value).unwrap_or_default();
+                    }
                     _ => {}
                 }
             }
@@ -398,6 +401,18 @@ mod tests {
     fn everything_survives_being_saved() {
         assert_eq!(Config::parse(&sample().to_text()), sample());
         assert_eq!(Config::parse(&Config::default().to_text()), Config::default());
+    }
+
+    #[test]
+    fn the_file_of_the_first_version_is_understood() {
+        let now = crate::win::now();
+        let text = format!(
+            "[device a]\nname=A\nlevel=73\nfrom=voltage\nseen={now}\ntrend=73 0 157 26\n\
+             [device b]\nname=B\nlevel=19\nseen={now}\ntrend=19 1119 980 4\n"
+        );
+        let config = Config::parse(&text);
+        assert_eq!(config.devices[0].trend, Trend::default());
+        assert_eq!(config.devices[1].trend.left(19, false), Some(19 * 980));
     }
 
     #[test]

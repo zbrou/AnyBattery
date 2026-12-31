@@ -76,7 +76,6 @@ impl Trend {
 
     pub fn from_text(text: &str) -> Option<Self> {
         let mut parts = text.split(' ');
-        let amount = |text: &str| text.parse().ok().filter(|n: &f32| n.is_finite() && *n >= 0.0);
         Some(Trend {
             last: parts.next()?.parse().ok()?,
             since: match parts.next()? {
@@ -88,6 +87,20 @@ impl Trend {
             settling: 0,
         })
     }
+
+    /// What version 1.0.0 saved: the last level, seconds, the seconds of each point and the points.
+    /// It is only right for the devices that know their level.
+    pub fn from_first_version(text: &str) -> Option<Self> {
+        let mut parts = text.split(' ');
+        let last = parts.next()?.parse().ok()?;
+        let pace = amount(parts.nth(1)?)?;
+        let points = amount(parts.next()?)?.min(MEMORY);
+        Some(Trend { last, points, time: pace * points, ..Trend::default() })
+    }
+}
+
+fn amount(text: &str) -> Option<f32> {
+    text.parse().ok().filter(|n: &f32| n.is_finite() && *n >= 0.0)
 }
 
 #[cfg(test)]
@@ -189,5 +202,13 @@ mod tests {
         for wrong in ["", "garbage", "1 2 NaN 3", "1 2 3", "1 x 3 4", "1 2 -3 4", "300 2 3 4"] {
             assert_eq!(Trend::from_text(wrong), None, "{wrong}");
         }
+    }
+
+    #[test]
+    fn keeps_what_the_first_version_had_learned() {
+        let trend = Trend::from_first_version("19 1119 980 4").unwrap();
+        assert_eq!(trend.left(19, false), Some(19 * 980));
+        assert_eq!(Trend::from_first_version("71 302 inf 26"), None);
+        assert_eq!(Trend::from_first_version("71 302"), None);
     }
 }
