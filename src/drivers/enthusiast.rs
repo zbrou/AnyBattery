@@ -41,6 +41,9 @@ const MICE: &[Mouse] = &[
     // https://github.com/battery-hub/battery-hub/issues/319#issuecomment-7398931561
     // https://github.com/battery-hub/battery-hub/blob/3dbfdd419c2f8f877d85603d7d1a8f5566bf86b4/src/main/hid/drivers/table.js#L1716-L1728
     mouse(0x12d1_10db, 0, "HUAWEI CD28-S"),
+    // https://github.com/wushuai0802/myfinder-device-battery/issues/3841 (report 05 on MI_01)
+    // https://github.com/ferloom/Wireless-Device-Battery-Monitor/blob/0b52cbf/src/drivers/requested.rs#L93-L112
+    mouse(0x12d1_10dd, 0, "HUAWEI CD28"),
 ];
 
 fn control(device: &HidDevice) -> fn(&Collection) -> bool {
@@ -51,6 +54,9 @@ fn control(device: &HidDevice) -> fn(&Collection) -> bool {
         }
         // The newer receiver has another page.
         ZOWIE => |c| (c.caps.page >= 0xff00 || c.caps.page == 0x00ff) && (c.caps.input, c.caps.output) == (65, 65),
+        HUAWEI if device.product == 0x10dd => {
+            |c| c.interface == Some(1) && c.caps == hid::Caps { page: 0xffb3, usage: 1, input: 64, output: 64, feature: 0 }
+        }
         HUAWEI => |c| (c.caps.page, c.caps.usage, c.caps.input, c.caps.output) == (0xffb3, 1, 64, 64),
         FNATIC => |c| c.interface == Some(1) && (c.caps.page, c.caps.usage, c.caps.input, c.caps.output) == (0xff, 1, 65, 65),
         _ => |c| (c.caps.page, c.caps.usage) == (0xff00, 0x0001) && c.caps.input >= 16 && c.caps.output >= 16,
@@ -233,6 +239,24 @@ mod tests {
         assert_eq!((reading.level, reading.power), (None, Power::Charging));
         assert_eq!(read_one(0x361d, 0x0100, FINAL, &[ask("a4"), Input(hex("05 03 24 01 00"))]).level, None);
         assert_eq!([2_000, 2_900, 3_880, 4_170, 4_400, 5_000].map(percent), [None, Some(0), Some(50), Some(75), Some(100), None]);
+    }
+
+    #[test]
+    fn cd28_uses_report_five_on_interface_one() {
+        let steps = [
+            Write(fake::hex("05 20 00 1a 06")),
+            Input(fake::hex("09 20 00 1a 06 00 00 00 61 00")),
+            Input(fake::hex("05 20 00 1a 06 00 00 ff 61 01")),
+            Input(fake::hex("05 20 00 1a 06 00 00 00 45 00")),
+        ];
+        let caps = Caps { page: 0xffb3, usage: 1, input: 64, output: 64, feature: 0 };
+        let mut d = fake::device(HUAWEI, 0x10dd, caps, &steps);
+        d.collections[0].interface = Some(1);
+        assert!((DRIVER.supports)(&d));
+        let r = read(&d).remove(0);
+        assert_eq!((r.level, r.power, r.certain), (Some(69), Power::OnBattery, false));
+        d.collections[0].caps.page = 0xffb2;
+        assert!(!(DRIVER.supports)(&d));
     }
 
     #[test]

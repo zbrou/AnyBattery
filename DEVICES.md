@@ -97,7 +97,7 @@ confirmed. Those only appear in the panel once they have given a level.
 
 **Hitscan** — Hyperlight
 
-**HUAWEI** — CD28-S
+**HUAWEI** — CD28, CD28-S
 
 **HyperX** — Cloud Alpha 2 Wireless, Cloud Alpha Wireless, Cloud Core Wireless, Cloud Flight, Cloud Flight 2, Cloud Flight S, Cloud II Core Wireless, Cloud II Wireless, Cloud III S Wireless, Cloud III Wireless, Cloud MIX 2, Cloud Stinger 2 Wireless, Cloud Stinger 3 Wireless, Cloud Stinger Core Wireless, Cloud Stinger Core Wireless DTS, Instant Pair, Pulsefire Dart, Pulsefire Fuse Wireless, Pulsefire Haste 2 Core Wireless, Pulsefire Haste 2 Mini, Pulsefire Haste 2 Pro, Pulsefire Haste 2 S, Pulsefire Haste 2 Wireless, Pulsefire Haste Wireless, Pulsefire Saga Pro
 
