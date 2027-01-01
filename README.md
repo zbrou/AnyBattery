@@ -26,7 +26,7 @@ Without G HUB, Synapse, iCUE, GG, Armoury Crate or any other program from the br
 | | File | |
 | --- | --- | --- |
 | **Installer** | `AnyBattery-x64.msi` | Adds it to Start and starts it with Windows. No administrator rights. |
-| **Portable** | `AnyBattery-x64-portable.exe` | Runs from any folder. With an empty `settings.ini` next to it, it keeps its options there. |
+| **Portable** | `AnyBatteryPortable-x64.exe` | Runs from any folder. With an empty `settings.ini` next to it, it keeps its options there. |
 
 There is a version of each for computers with an ARM processor, with `Arm64` in the name. It needs Windows 10 (1809) or later.
 
